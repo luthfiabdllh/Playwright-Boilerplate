@@ -1,22 +1,33 @@
-@auth
+@auth @login
 Feature: Login
+  Users sign in with email and password; failures are explained on the form.
 
-  Background:
-    Given the user opens the login page
-
-  @login-success
+  @smoke
   Scenario: Successful login with valid credentials
-    When the user enters "valid" email and "valid" password
-    And the user clicks the Login button
-    Then the user is redirected to the dashboard
+    Given the user opens the login page
+    When the user signs in with the admin credentials
+    Then the user is on the dashboard
 
-  @login-failed
-  Scenario: Failed login with invalid credentials
-    When the user enters "invalid" email and "invalid" password
-    And the user clicks the Login button
-    Then the user sees a login error message
+  @regression
+  Scenario: Returning to the requested page after login
+    Given the user opens the login page to continue to "/users"
+    When the user signs in with the admin credentials
+    Then the user is on "/users"
 
-  @login-empty
-  Scenario: Failed login when fields are empty
-    When the user clicks the Login button without filling the form
+  @regression
+  Scenario: Failed login with unknown credentials
+    Given the user opens the login page
+    When the user signs in with an unknown email
+    Then the user sees the login error "Invalid email or password"
+
+  @regression
+  Scenario: Required fields
+    Given the user opens the login page
+    When the user submits the login form empty
     Then the user sees required field validation messages
+
+  @smoke
+  Scenario: Signing out
+    Given the user is signed in as the admin
+    When the user signs out
+    Then the user can no longer open the dashboard

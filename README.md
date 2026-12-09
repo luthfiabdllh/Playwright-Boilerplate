@@ -1,84 +1,62 @@
-# 🎭 Playwright Boilerplate — Playwright E2E Testing
+# 🎭 Playwright Boilerplate — E2E regression untuk next-boilerplate + nest-boilerplate
 
-Proyek ini berisi automated end-to-end tests untuk aplikasi **Playwright Boilerplate**, menggunakan stack modern:
+Suite regresi end-to-end (BDD) untuk pasangan template **next-boilerplate** (UI + BFF) dan **nest-boilerplate** (API). Smoke test cepat tetap ada di `next-boilerplate/e2e/`; repo ini berisi alur bisnis lengkap dan dijalankan ke lokal atau staging.
 
-- **[Playwright](https://playwright.dev/)** — framework utama E2E testing
-- **[playwright-bdd](https://github.com/vitalets/playwright-bdd)** — BDD dengan Gherkin/Cucumber
-- **[@faker-js/faker](https://fakerjs.dev/)** — generate data palsu (fake data) dinamis
-- **[dotenv](https://github.com/motdotla/dotenv)** — manajemen environment variables
+- **[Playwright](https://playwright.dev/) 1.65** — versi sama dengan next-boilerplate (satu set browser)
+- **[playwright-bdd](https://github.com/vitalets/playwright-bdd) 9** — skenario Gherkin (bahasa Inggris)
+- **[@faker-js/faker](https://fakerjs.dev/)** — data unik per skenario (`e2e+<uuid>@example.test`)
+- **Zod + dotenv** — env tervalidasi di `support/env.ts`
+- **ESLint (eslint-plugin-playwright) + Prettier + tsc**, husky + commitlint (Conventional Commits)
 
 ---
 
 ## 📁 Struktur Proyek
 
 ```
-Playwright Boilerplate/
-├── features/               # Skenario BDD (Gherkin .feature files)
-│   └── auth/
-│       └── login.feature
-├── pages/                  # Page Object Models (POM)
-│   ├── LoginPage.ts
-│   └── DashboardPage.ts
-├── steps/                  # Step definitions (implementasi Gherkin)
-│   └── auth/
-│       └── login.steps.ts
-├── fixtures/               # Custom Playwright fixtures
-│   └── index.ts
-├── support/                # Helper & utilities
-│   ├── env.ts              # Centralized env variable loader
-│   └── faker.helper.ts     # Faker.js utilities
-├── .features-gen/          # [Auto-generated] Jangan diedit manual
-├── .env                    # Environment variables lokal (tidak di-commit)
-├── .env.example            # Template env untuk tim
-├── playwright.config.ts    # Konfigurasi Playwright
-└── tsconfig.json           # Konfigurasi TypeScript
+features/          Skenario Gherkin per domain (auth/, users/, ...)
+steps/             Step definitions — pakai fixture, jangan `new XxxPage(page)`
+pages/             Page Object Models (selektor dari kontrak Next)
+fixtures/index.ts  Fixture bersama (loginPage, dashboardPage, adminPage, ...)
+support/           env.ts (satu-satunya pembaca .env), faker.helper.ts
+.features-gen/     [auto-generated oleh bddgen] jangan diedit / di-commit
 ```
 
 ---
 
 ## ⚙️ Setup
 
-### 1. Install dependencies
+Prasyarat: Node 22 (`.nvmrc`), dan app yang diuji sudah jalan — lokal: `nest-boilerplate` (`docker compose up -d`, `npm run start:dev`, admin hasil `npm run db:seed`) + `next-boilerplate` (`npm run dev`).
 
 ```bash
 npm install
-```
-
-### 2. Install Playwright browsers
-
-```bash
-npx playwright install
-```
-
-### 3. Konfigurasi environment variables
-
-Salin `.env.example` menjadi `.env`, lalu sesuaikan nilainya:
-
-```bash
+npx playwright install chromium   # lihat catatan di bawah bila ada beberapa versi Playwright
 cp .env.example .env
 ```
 
-```env
-BASE_URL=http://localhost:3000
-VALID_EMAIL=admin@PlaywrightBoilerplate.local
-VALID_PASSWORD=Password123!
-INVALID_EMAIL=wrong@example.com
-INVALID_PASSWORD=wrongpassword
-DEFAULT_TIMEOUT=30000
-```
+| Variabel                         | Keterangan                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `BASE_URL`                       | URL app Next (default `http://localhost:3000`)                                                                |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Admin bootstrap hasil seed Nest (tanpa 2FA). Hanya untuk menyiapkan data — test tidak boleh mengubah akun ini |
+| `DEFAULT_TIMEOUT`                | Timeout assertion & aksi (ms, default 10000)                                                                  |
+
+> Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
+
+> **Beberapa versi Playwright di satu mesin:** `playwright install` menghapus browser versi lain. Pakai `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium`.
 
 ---
 
 ## 🚀 Menjalankan Test
 
-| Command | Deskripsi |
-|---|---|
-| `npm test` | Generate + jalankan semua test (headless) |
-| `npm run test:headed` | Jalankan dengan browser terlihat |
-| `npm run test:ui` | Buka Playwright UI mode (visual, direkomendasikan untuk debugging) |
-| `npm run test:debug` | Mode debug step-by-step |
-| `npm run generate` | Hanya generate spec files dari `.feature` |
-| `npm run report` | Buka laporan HTML hasil test terakhir |
+| Command                                          | Deskripsi                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `npm test`                                       | Generate + jalankan semua skenario                                              |
+| `npm run test:smoke`                             | Hanya `@smoke`                                                                  |
+| `npm run test:headed` / `test:ui` / `test:debug` | Browser terlihat / UI mode / debug                                              |
+| `npm run report`                                 | Laporan HTML Playwright (`cucumber-report/index.html` untuk laporan Cucumber)   |
+| `npm run lint` / `format` / `typecheck`          | Kualitas kode (`typecheck` juga menjalankan `bddgen`: step yang hilang = gagal) |
+| `npm run steps:unused`                           | Daftar step definition yang tidak dipakai                                       |
+
+Tag: `@smoke` (alur kritis, cepat), `@regression` (lainnya), plus tag domain (`@auth`, `@login`, ...).
 
 ---
 
@@ -101,100 +79,67 @@ features/*.feature   →(bddgen)→  .features-gen/*.spec.js  →(playwright)→
 
 ## ✍️ Menulis Test Baru
 
-### 1. Buat file `.feature`
+### 1. Skenario (`features/<domain>/<nama>.feature`)
 
 ```gherkin
-# features/dashboard/overview.feature
+@users
+Feature: Users list
 
-@dashboard
-Feature: Dashboard Overview
-
-  Background:
-    Given the user is logged into the application
-
-  @overview
-  Scenario: View summary data
-    When the user opens the dashboard page
-    Then the user sees the network summary widget
+  @smoke
+  Scenario: Admin sees the users list
+    Given the user is signed in as the admin
+    When the user opens the users page
+    Then the user sees the users table
 ```
 
-### 2. Buat Page Object Model
+### 2. Page Object (`pages/UsersPage.ts`)
+
+Selektor diambil dari **kontrak selektor** di `next-boilerplate/AGENTS.md` (id, label, `data-testid`). Butuh selektor baru? Tambahkan di Next + tabel kontraknya dulu — jangan pakai class CSS.
 
 ```typescript
-// pages/DashboardOverviewPage.ts
-import { Page, Locator, expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-export class DashboardOverviewPage {
-  readonly networkWidget: Locator;
+export class UsersPage {
+  readonly rows: Locator;
 
-  constructor(page: Page) {
-    this.networkWidget = page.getByTestId('network-summary-widget');
+  constructor(readonly page: Page) {
+    this.rows = page.getByTestId('user-row');
   }
 
-  async expectWidgetVisible() {
-    await expect(this.networkWidget).toBeVisible();
+  async goto() {
+    await this.page.goto('/users');
+    await expect(this.page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
   }
 }
 ```
 
-### 3. Buat step definitions
+Daftarkan sebagai fixture di `fixtures/index.ts` (`usersPage: async ({ page }, use) => use(new UsersPage(page))`).
+
+### 3. Step definitions (`steps/<domain>/<nama>.steps.ts`)
 
 ```typescript
-// steps/dashboard/overview.steps.ts
 import { createBdd } from 'playwright-bdd';
-import { test } from '../../fixtures';
+import { expect, test } from '../../fixtures';
 
-const { Given, When, Then } = createBdd(test);
+const { When, Then } = createBdd(test);
 
-Given('the user is logged into the application', async ({ authenticatedPage }) => {
-  // authenticatedPage is already auto-logged-in via fixture
+When('the user opens the users page', async ({ usersPage }) => {
+  await usersPage.goto();
 });
-```
 
-### 4. Jalankan test
-
-```bash
-npm test
+Then('the user sees the users table', async ({ usersPage }) => {
+  await expect(usersPage.rows.first()).toBeVisible();
+});
 ```
 
 ---
 
-## 🛠️ Tips & Best Practices
+## 🛠️ Aturan
 
-### Locator Priority (gunakan urutan ini)
-```typescript
-page.getByRole(...)        // ✅ #1 — Accessible role
-page.getByLabel(...)       // ✅ #2 — Form label
-page.getByTestId(...)      // ✅ #3 — data-testid attribute
-page.getByText(...)        // ✅ #4 — Teks terlihat
-page.locator('.class')     // ❌ Hindari — fragile
-```
-
-### Menggunakan Faker
-```typescript
-import { FakerHelper } from '../../support/faker.helper';
-
-const user = FakerHelper.user();          // { name, email, password, phone }
-const email = FakerHelper.email();        // email acak
-const number = FakerHelper.number(1, 99); // angka acak
-```
-
-### Menggunakan ENV
-```typescript
-import { env } from '../../support/env';
-
-env.baseUrl        // BASE_URL dari .env
-env.validEmail     // VALID_EMAIL
-env.validPassword  // VALID_PASSWORD
-```
-
-### Fixture `authenticatedPage`
-Gunakan untuk test yang perlu kondisi sudah login:
-```typescript
-Given('I am on the admin page', async ({ authenticatedPage }) => {
-  await authenticatedPage.goto('/admin');
-});
-```
+- **Locator:** `getByRole` → `getByLabel` (`exact: true`) → `getByTestId` / id dari kontrak. Hindari class CSS & XPath.
+- **Menunggu:** pakai assertion web-first (`await expect(x).toBeVisible()`). Dilarang `waitForTimeout`, `networkidle`, `force: true` (dijaga ESLint).
+- **Data:** setiap skenario membuat datanya sendiri (`FakerHelper`), jadi skenario bisa paralel. Jangan mengubah akun admin bootstrap.
+- **Env:** hanya lewat `support/env.ts` (`env.baseUrl`, `env.admin`, `env.defaultTimeout`).
 
 ---
 
@@ -207,6 +152,7 @@ npm run report
 ```
 
 Laporan tersimpan di folder `playwright-report/` dan berisi:
+
 - ✅ / ❌ Status setiap skenario
 - 📸 Screenshot saat test gagal
 - 🎥 Video recording saat test gagal
@@ -216,9 +162,9 @@ Laporan tersimpan di folder `playwright-report/` dan berisi:
 
 ## 🗂️ Konvensi Penamaan
 
-| Tipe | Konvensi | Contoh |
-|---|---|---|
-| Feature file | `<modul>.feature` | `login.feature` |
-| Page Object | `<Nama>Page.ts` | `LoginPage.ts` |
-| Step definitions | `<nama>.steps.ts` | `login.steps.ts` |
-| Tag BDD | `@<tag>` | `@auth`, `@login-sukses` |
+| Tipe             | Konvensi          | Contoh                   |
+| ---------------- | ----------------- | ------------------------ |
+| Feature file     | `<modul>.feature` | `login.feature`          |
+| Page Object      | `<Nama>Page.ts`   | `LoginPage.ts`           |
+| Step definitions | `<nama>.steps.ts` | `login.steps.ts`         |
+| Tag BDD          | `@<tag>`          | `@auth`, `@login-sukses` |

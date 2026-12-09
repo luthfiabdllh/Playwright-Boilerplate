@@ -1,54 +1,37 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-/**
- * Page Object Model for the Dashboard page.
- */
+/** Authenticated app shell (sidebar, header, user menu) and `/dashboard`. */
 export class DashboardPage {
-  readonly page: Page;
+  readonly mainContent: Locator;
+  readonly header: Locator;
+  readonly logoutItem: Locator;
 
-  // Locators
-  readonly heading: Locator;
-  readonly userMenu: Locator;
-  readonly logoutButton: Locator;
-  readonly sidebar: Locator;
-
-  constructor(page: Page) {
-    this.page = page;
-
-    this.heading = page.getByRole('heading', { level: 1 });
-    this.userMenu = page.getByTestId('user-menu');
-    this.logoutButton = page.getByRole('button', { name: /logout|sign out/i });
-    this.sidebar = page.getByRole('navigation', { name: 'sidebar' });
+  constructor(readonly page: Page) {
+    this.mainContent = page.locator('#main-content');
+    this.header = page.locator('#dashboard-header');
+    this.logoutItem = page.locator('#logout-button');
   }
 
-  /**
-   * Navigate to the dashboard page
-   */
+  /** The avatar button that opens the user menu ("User menu for <name>"). */
+  userMenu(name?: string) {
+    return this.page.getByRole('button', {
+      name: name ? `User menu for ${name}` : /^User menu for /,
+    });
+  }
+
   async goto() {
     await this.page.goto('/dashboard');
-    await this.page.waitForLoadState('networkidle');
+    await this.expectVisible();
   }
 
-  /**
-   * Assert that the dashboard page is visible
-   */
-  async expectDashboardVisible() {
-    await expect(this.page).toHaveURL(/dashboard/i);
-    await expect(this.sidebar).toBeVisible();
+  async expectVisible() {
+    await expect(this.page).toHaveURL(/\/dashboard/);
+    await expect(this.mainContent).toBeVisible();
   }
 
-  /**
-   * Open the user menu (avatar/name)
-   */
-  async openUserMenu() {
-    await this.userMenu.click();
-  }
-
-  /**
-   * Log out of the application
-   */
   async logout() {
-    await this.openUserMenu();
-    await this.logoutButton.click();
+    await this.userMenu().click();
+    await this.logoutItem.click();
+    await expect(this.page).toHaveURL(/\/login/);
   }
 }

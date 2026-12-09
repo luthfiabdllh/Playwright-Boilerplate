@@ -1,25 +1,44 @@
 {
-  "name": "netmonk",
-  "version": "1.0.0",
-  "main": "index.js",
+  "name": "playwright-boilerplate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E2E regression suite (Playwright + BDD) for next-boilerplate + nest-boilerplate",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "generate": "bddgen",
-    "test": "npm run generate && playwright test",
-    "test:debug": "npm run generate && playwright test --debug",
-    "test:ui": "npm run generate && playwright test --ui",
-    "test:headed": "npm run generate && playwright test --headed",
-    "report": "playwright show-report"
+    "test": "bddgen && playwright test",
+    "test:smoke": "bddgen && playwright test --grep @smoke",
+    "test:headed": "bddgen && playwright test --headed",
+    "test:ui": "bddgen && playwright test --ui",
+    "test:debug": "bddgen && playwright test --debug",
+    "report": "playwright show-report",
+    "steps:unused": "bddgen export --unused-steps",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "bddgen && tsc --noEmit",
+    "prepare": "husky"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
   "devDependencies": {
-    "@cucumber/cucumber": "^12.7.0",
-    "@faker-js/faker": "^10.3.0",
-    "@playwright/test": "^1.58.2",
-    "@types/node": "^25.4.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^9.39.5",
+    "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.20.7",
     "dotenv": "^17.3.1",
-    "playwright-bdd": "^8.4.2"
+    "eslint": "^9.39.5",
+    "eslint-plugin-playwright": "^2.12.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
+    "otpauth": "^9.6.0",
+    "playwright-bdd": "^9.2.1",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "zod": "^4.6.7"
   }
 }

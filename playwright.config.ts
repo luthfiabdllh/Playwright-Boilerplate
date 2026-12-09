@@ -1,51 +1,37 @@
 import { defineConfig, devices } from '@playwright/test';
-import { defineBddConfig } from 'playwright-bdd';
-import * as dotenv from 'dotenv';
-import * as path from 'path';
+import { cucumberReporter, defineBddConfig } from 'playwright-bdd';
+import { env } from './support/env';
 
-// Load environment variables dari file .env
-dotenv.config({ path: path.resolve(__dirname, '.env') });
-
-// Konfigurasi playwright-bdd
 const testDir = defineBddConfig({
-  // Lokasi file .feature (Gherkin)
   features: './features/**/*.feature',
-  // Lokasi step definitions + fixtures (disertakan bersama steps di v8)
-  steps: [
-    './steps/**/*.steps.ts',
-    './fixtures/index.ts',
-  ],
+  steps: ['./steps/**/*.steps.ts', './fixtures/index.ts'],
 });
 
 export default defineConfig({
-  // Direktori output hasil generate dari bddgen
   testDir,
 
-  fullyParallel: false, // Set false agar BDD tidak race condition
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // Every scenario creates its own data, so scenarios can run in parallel.
+  fullyParallel: true,
+  forbidOnly: env.isCI,
+  retries: env.isCI ? 2 : 0,
+  workers: env.isCI ? 2 : undefined,
+  timeout: 60_000,
+  expect: { timeout: env.defaultTimeout },
 
   reporter: [
-    ['html', { outputFolder: 'playwright-report' }],
     ['list'],
+    ['html', { outputFolder: 'playwright-report', open: 'never' }],
+    cucumberReporter('html', { outputFile: 'cucumber-report/index.html' }),
+    ...(env.isCI ? [['junit', { outputFile: 'test-results/junit.xml' }] as const] : []),
   ],
 
   use: {
-    // Base URL dari environment variable
-    baseURL: process.env.BASE_URL || 'http://localhost:3000',
-
-    // Screenshot saat test gagal
+    baseURL: env.baseUrl,
+    actionTimeout: env.defaultTimeout,
+    navigationTimeout: env.defaultTimeout * 2,
     screenshot: 'only-on-failure',
-
-    // Video saat test gagal
     video: 'retain-on-failure',
-
-    // Trace untuk debugging (aktif saat retry)
-    trace: 'on-first-retry',
-
-    // Timeout default
-    actionTimeout: Number(process.env.DEFAULT_TIMEOUT) || 30_000,
+    trace: env.isCI ? 'retain-on-failure' : 'on-first-retry',
   },
 
   projects: [
@@ -53,14 +39,5 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    // Tambahkan browser lain jika diperlukan:
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
   ],
 });

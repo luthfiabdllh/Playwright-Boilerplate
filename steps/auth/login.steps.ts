@@ -1,70 +1,59 @@
 import { createBdd } from 'playwright-bdd';
-import { expect } from '@playwright/test';
 import { test } from '../../fixtures';
-import { LoginPage } from '../../pages/LoginPage';
 import { env } from '../../support/env';
 import { FakerHelper } from '../../support/faker.helper';
 
 const { Given, When, Then } = createBdd(test);
 
-// ─── Given ─────────────────────────────────────────────────────
-
-Given('the user opens the login page', async ({ page }) => {
-  const loginPage = new LoginPage(page);
+Given('the user opens the login page', async ({ loginPage }) => {
   await loginPage.goto();
 });
 
-// ─── When ──────────────────────────────────────────────────────
-
-When(
-  'the user enters {string} email and {string} password',
-  async ({ page }, emailType: string, passwordType: string) => {
-    const loginPage = new LoginPage(page);
-
-    const emailMap: Record<string, string> = {
-      valid: env.validEmail,
-      invalid: env.invalidEmail,
-      random: FakerHelper.email(),
-    };
-
-    const passwordMap: Record<string, string> = {
-      valid: env.validPassword,
-      invalid: env.invalidPassword,
-      random: FakerHelper.password(),
-    };
-
-    // Fallback: if not a keyword, use the value directly
-    const email = emailMap[emailType] ?? emailType;
-    const password = passwordMap[passwordType] ?? passwordType;
-
-    await loginPage.fillEmail(email);
-    await loginPage.fillPassword(password);
-  }
+Given(
+  'the user opens the login page to continue to {string}',
+  async ({ loginPage }, next: string) => {
+    await loginPage.goto(next);
+  },
 );
 
-When('the user clicks the Login button', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await loginPage.clickLoginButton();
+// The `adminPage` fixture signs in before the step runs.
+Given('the user is signed in as the admin', ({ adminPage }) => {
+  void adminPage;
 });
 
-When('the user clicks the Login button without filling the form', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await loginPage.clickLoginButton();
+When('the user signs in with the admin credentials', async ({ loginPage }) => {
+  await loginPage.login(env.admin.email, env.admin.password);
 });
 
-// ─── Then ──────────────────────────────────────────────────────
-
-Then('the user is redirected to the dashboard', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await loginPage.expectRedirectToDashboard();
+When('the user signs in with an unknown email', async ({ loginPage }) => {
+  await loginPage.login(FakerHelper.email(), FakerHelper.password());
 });
 
-Then('the user sees a login error message', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await expect(loginPage.errorMessage).toBeVisible();
+When('the user submits the login form empty', async ({ loginPage }) => {
+  await loginPage.submit();
 });
 
-Then('the user sees required field validation messages', async ({ page }) => {
-  const loginPage = new LoginPage(page);
-  await loginPage.expectValidationErrors();
+When('the user signs out', async ({ dashboardPage }) => {
+  await dashboardPage.logout();
+});
+
+Then('the user is on the dashboard', async ({ dashboardPage }) => {
+  await dashboardPage.expectVisible();
+});
+
+Then('the user is on {string}', async ({ loginPage }, path: string) => {
+  await loginPage.expectSignedInAt(new RegExp(`${path}$`));
+});
+
+Then('the user sees the login error {string}', async ({ loginPage }, message: string) => {
+  await loginPage.expectFormError(message);
+});
+
+Then('the user sees required field validation messages', async ({ loginPage }) => {
+  await loginPage.expectRequiredFieldErrors();
+});
+
+Then('the user can no longer open the dashboard', async ({ page, loginPage }) => {
+  await page.goto('/dashboard');
+  await loginPage.expectSignedInAt(/\/login/);
 });

@@ -1,88 +1,61 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * Page Object Model for the Login page.
- * Encapsulates all UI interactions and elements on the login page.
+ * Login page (`/login`). Selectors follow the contract in
+ * next-boilerplate/AGENTS.md → "Selector contract".
  */
 export class LoginPage {
-  readonly page: Page;
-
-  // Locators
   readonly emailInput: Locator;
   readonly passwordInput: Locator;
-  readonly loginButton: Locator;
-  readonly errorMessage: Locator;
+  readonly submitButton: Locator;
+  /** Server-side failure (wrong credentials, locked, deactivated, ...). */
+  readonly formError: Locator;
   readonly emailError: Locator;
   readonly passwordError: Locator;
+  readonly unverifiedNotice: Locator;
 
-  constructor(page: Page) {
-    this.page = page;
-
-    // Use semantic locators (role, label, testid) instead of CSS/XPath
-    this.emailInput = page.getByLabel('Email');
-    this.passwordInput = page.getByLabel('Password');
-    this.loginButton = page.getByRole('button', { name: /login|sign in/i });
-    this.errorMessage = page.getByTestId('login-error');
-    this.emailError = page.getByTestId('email-error');
-    this.passwordError = page.getByTestId('password-error');
+  constructor(readonly page: Page) {
+    this.emailInput = page.getByLabel('Email address', { exact: true });
+    this.passwordInput = page.getByLabel('Password', { exact: true });
+    this.submitButton = page.locator('#login-submit');
+    this.formError = page.getByTestId('login-error');
+    this.emailError = page.locator('#login-email-error');
+    this.passwordError = page.locator('#login-password-error');
+    this.unverifiedNotice = page.getByTestId('login-unverified');
   }
 
-  /**
-   * Navigate to the login page
-   */
-  async goto() {
-    await this.page.goto('/login');
-    await this.page.waitForLoadState('networkidle');
+  /** Opens `/login`, optionally with a post-login `?next=` path. */
+  async goto(next?: string) {
+    await this.page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+    await expect(this.submitButton).toBeVisible();
   }
 
-  /**
-   * Fill the email field
-   */
-  async fillEmail(email: string) {
+  async fill(email: string, password: string) {
     await this.emailInput.fill(email);
-  }
-
-  /**
-   * Fill the password field
-   */
-  async fillPassword(password: string) {
     await this.passwordInput.fill(password);
   }
 
-  /**
-   * Click the login button
-   */
-  async clickLoginButton() {
-    await this.loginButton.click();
+  async submit() {
+    await this.submitButton.click();
   }
 
-  /**
-   * Perform a full login action
-   */
   async login(email: string, password: string) {
-    await this.fillEmail(email);
-    await this.fillPassword(password);
-    await this.clickLoginButton();
+    await this.fill(email, password);
+    await this.submit();
   }
 
-  /**
-   * Assert that the user is redirected to the dashboard after login
-   */
-  async expectRedirectToDashboard() {
-    await expect(this.page).toHaveURL(/dashboard|home/i);
+  async expectSignedInAt(path: RegExp | string = /\/dashboard/) {
+    await expect(this.page).toHaveURL(path);
   }
 
-  /**
-   * Assert that the login error message is visible
-   */
-  async expectErrorMessage() {
-    await expect(this.errorMessage).toBeVisible();
+  async expectFormError(message?: string | RegExp) {
+    await expect(this.formError).toBeVisible();
+    if (message) await expect(this.formError).toContainText(message);
+    await expect(this.page).toHaveURL(/\/login/);
   }
 
-  /**
-   * Assert that required field validation messages are visible
-   */
-  async expectValidationErrors() {
-    await expect(this.emailError.or(this.passwordError)).toBeVisible();
+  async expectRequiredFieldErrors() {
+    await expect(this.emailError).toBeVisible();
+    await expect(this.passwordError).toBeVisible();
   }
 }
