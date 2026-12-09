@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { gotoHydrated } from '../support/hydration';
 
 /** Authenticated app shell (sidebar, header, user menu) and `/dashboard`. */
 export class DashboardPage {
@@ -20,7 +21,7 @@ export class DashboardPage {
   }
 
   async goto() {
-    await this.page.goto('/dashboard');
+    await gotoHydrated(this.page, '/dashboard');
     await this.expectVisible();
   }
 

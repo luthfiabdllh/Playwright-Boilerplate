@@ -1,7 +1,15 @@
 import { test as base } from 'playwright-bdd';
-import { request as playwrightRequest, type Page } from '@playwright/test';
+import { request as playwrightRequest, type BrowserContext, type Page } from '@playwright/test';
+import {
+  ForgotPasswordPage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '../pages/AuthLinkPages';
 import { DashboardPage } from '../pages/DashboardPage';
 import { LoginPage } from '../pages/LoginPage';
+import { ProfilePage } from '../pages/ProfilePage';
+import { TwoFactorPage } from '../pages/TwoFactorPage';
 import { BackendApi } from '../support/api/backend';
 import { env } from '../support/env';
 import { UserFactory, type TestUser } from '../support/factories/users';
@@ -24,6 +32,14 @@ export type WorkerFixtures = {
 export type AppFixtures = {
   loginPage: LoginPage;
   dashboardPage: DashboardPage;
+  twoFactorPage: TwoFactorPage;
+  registerPage: RegisterPage;
+  forgotPasswordPage: ForgotPasswordPage;
+  resetPasswordPage: ResetPasswordPage;
+  verifyEmailPage: VerifyEmailPage;
+  profilePage: ProfilePage;
+  /** A second, independent browser session ("another device"), closed after the test. */
+  otherDevice: () => Promise<Page>;
   mailbox: Mailbox;
   users: UserFactory;
   /** Signs the page in through the BFF (no UI). */
@@ -74,6 +90,40 @@ export const test = base.extend<AppFixtures, WorkerFixtures>({
 
   dashboardPage: async ({ page }, use) => {
     await use(new DashboardPage(page));
+  },
+
+  twoFactorPage: async ({ page }, use) => {
+    await use(new TwoFactorPage(page));
+  },
+
+  registerPage: async ({ page }, use) => {
+    await use(new RegisterPage(page));
+  },
+
+  forgotPasswordPage: async ({ page }, use) => {
+    await use(new ForgotPasswordPage(page));
+  },
+
+  resetPasswordPage: async ({ page }, use) => {
+    await use(new ResetPasswordPage(page));
+  },
+
+  verifyEmailPage: async ({ page }, use) => {
+    await use(new VerifyEmailPage(page));
+  },
+
+  profilePage: async ({ page }, use) => {
+    await use(new ProfilePage(page));
+  },
+
+  otherDevice: async ({ browser }, use) => {
+    const contexts: BrowserContext[] = [];
+    await use(async () => {
+      const context = await browser.newContext({ baseURL: env.baseUrl });
+      contexts.push(context);
+      return context.newPage();
+    });
+    for (const context of contexts) await context.close();
   },
 
   mailbox: async ({ request }, use) => {

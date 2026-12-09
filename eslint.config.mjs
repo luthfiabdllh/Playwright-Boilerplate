@@ -33,6 +33,11 @@ export default tseslint.config(
     },
   },
   {
+    // Given/When/Then from playwright-bdd run inside the generated tests
+    files: ['steps/**/*.ts'],
+    rules: { 'playwright/no-standalone-expect': 'off' },
+  },
+  {
     files: ['**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
   },

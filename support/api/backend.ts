@@ -23,7 +23,7 @@ export class BackendError extends Error {
   }
 }
 
-type SignInResult =
+export type SignInResult =
   | { status: 'authenticated'; accessToken: string }
   | { status: 'mfa_required' | 'mfa_setup_required'; mfaToken: string };
 
@@ -36,9 +36,14 @@ export class BackendApi {
 
   // ─── Sessions ───────────────────────────────────────────────────────────
 
+  /** First sign-in step, as the backend returns it. */
+  login(email: string, password: string) {
+    return this.call<SignInResult>('POST', '/auth/login', { email, password });
+  }
+
   /** Access token for an account (answers the 2FA step when a device is given). */
   async signIn(email: string, password: string, device?: TotpDevice): Promise<string> {
-    const result = await this.call<SignInResult>('POST', '/auth/login', { email, password });
+    const result = await this.login(email, password);
     if (result.status === 'authenticated') return result.accessToken;
     if (result.status === 'mfa_required' && device) {
       const verified = await this.call<SignInResult>('POST', '/auth/mfa/verify', {
@@ -50,6 +55,22 @@ export class BackendApi {
     throw new Error(`Cannot sign in ${email} through the API: ${result.status}`);
   }
 
+  /** Forced 2FA setup during sign-in (`mfa_setup_required`), like the setup screen does. */
+  async completeForcedEnrolment(
+    mfaToken: string,
+  ): Promise<{ device: TotpDevice; recoveryCodes: string[] }> {
+    const { secret } = await this.call<{ secret: string }>('POST', '/auth/mfa/enroll/start', {
+      mfaToken,
+    });
+    const device = new TotpDevice(secret);
+    const { recoveryCodes } = await this.call<{ recoveryCodes: string[] }>(
+      'POST',
+      '/auth/mfa/enroll/confirm',
+      { mfaToken, code: await device.code() },
+    );
+    return { device, recoveryCodes };
+  }
+
   // ─── Users (admin token) ────────────────────────────────────────────────
 
   createUser(token: string, body: { email: string; name: string; role: Role }) {
@@ -58,6 +79,16 @@ export class BackendApi {
 
   getUser(token: string, id: string) {
     return this.call<BackendUser>('GET', `/users/${id}`, undefined, token);
+  }
+
+  async findUserByEmail(token: string, email: string): Promise<BackendUser | undefined> {
+    const users = await this.call<BackendUser[]>(
+      'GET',
+      `/users?search=${encodeURIComponent(email)}&limit=10`,
+      undefined,
+      token,
+    );
+    return users.find((user) => user.email === email);
   }
 
   /** Soft delete; a user that is already gone is fine. */

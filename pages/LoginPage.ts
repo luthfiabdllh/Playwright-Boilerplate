@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { gotoHydrated } from '../support/hydration';
 
 /**
  * Login page (`/login`). Selectors follow the contract in
@@ -26,7 +27,7 @@ export class LoginPage {
 
   /** Opens `/login`, optionally with a post-login `?next=` path. */
   async goto(next?: string) {
-    await this.page.goto(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+    await gotoHydrated(this.page, next ? `/login?next=${encodeURIComponent(next)}` : '/login');
     await expect(this.submitButton).toBeVisible();
   }
 

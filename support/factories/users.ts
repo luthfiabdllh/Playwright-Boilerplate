@@ -12,6 +12,8 @@ export interface TestUser {
   /** Present when the user has 2FA on. */
   device?: TotpDevice;
   recoveryCodes?: string[];
+  /** The role requires 2FA and it has not been set up yet (`enrolRequiredMfa: false`). */
+  mfaSetupPending?: boolean;
 }
 
 export interface CreateUserOptions {
@@ -19,6 +21,11 @@ export interface CreateUserOptions {
   name?: string;
   /** Turn 2FA on (through the API) after the password is set. */
   mfa?: boolean;
+  /**
+   * When the backend requires 2FA for the role (`MFA_REQUIRED_ROLES`), set it
+   * up right away (default) — or leave it pending to test the forced setup.
+   */
+  enrolRequiredMfa?: boolean;
 }
 
 /**
@@ -27,7 +34,7 @@ export interface CreateUserOptions {
  * deleted (and its emails cleared) when the test ends.
  */
 export class UserFactory {
-  private readonly created: TestUser[] = [];
+  private readonly created: { id?: string; email: string }[] = [];
 
   constructor(
     private readonly api: BackendApi,
@@ -35,7 +42,12 @@ export class UserFactory {
     private readonly adminToken: () => Promise<string>,
   ) {}
 
-  async create({ role = 'user', name, mfa = false }: CreateUserOptions = {}): Promise<TestUser> {
+  async create({
+    role = 'user',
+    name,
+    mfa = false,
+    enrolRequiredMfa = true,
+  }: CreateUserOptions = {}): Promise<TestUser> {
     const email = FakerHelper.email();
     const password = FakerHelper.password();
     const user = await this.api.createUser(await this.adminToken(), {
@@ -43,31 +55,36 @@ export class UserFactory {
       name: name ?? FakerHelper.fullName(),
       role,
     });
+    this.created.push({ id: user.id, email });
     const testUser: TestUser = { id: user.id, email, name: user.name, password, role };
-    this.created.push(testUser);
 
     const token = await this.mailbox.waitForToken(email, /account is ready/i, 'reset-password');
     await this.api.resetPassword(token, password);
 
-    if (mfa) {
-      const accessToken = await this.api.signIn(email, password);
-      const { device, recoveryCodes } = await this.api.enableMfa(accessToken);
-      testUser.device = device;
-      testUser.recoveryCodes = recoveryCodes;
+    const first = await this.api.login(email, password);
+    if (first.status === 'mfa_setup_required') {
+      if (enrolRequiredMfa) {
+        Object.assign(testUser, await this.api.completeForcedEnrolment(first.mfaToken));
+      } else {
+        testUser.mfaSetupPending = true;
+      }
+    } else if (mfa && first.status === 'authenticated') {
+      Object.assign(testUser, await this.api.enableMfa(first.accessToken));
     }
     return testUser;
   }
 
-  /** Registers an address created elsewhere (e.g. through the UI) for cleanup. */
-  track(user: Pick<TestUser, 'id' | 'email'>) {
-    this.created.push({ ...user, name: '', password: '', role: 'user' });
+  /** Cleans up an account created outside the factory (e.g. signed up through the UI). */
+  trackEmail(email: string) {
+    this.created.push({ email });
   }
 
   async cleanup(): Promise<void> {
     const token = await this.adminToken();
-    for (const user of this.created.splice(0)) {
-      await this.api.deleteUser(token, user.id);
-      await this.mailbox.clear(user.email);
+    for (const { id, email } of this.created.splice(0)) {
+      const userId = id ?? (await this.api.findUserByEmail(token, email))?.id;
+      if (userId) await this.api.deleteUser(token, userId);
+      await this.mailbox.clear(email);
     }
   }
 }

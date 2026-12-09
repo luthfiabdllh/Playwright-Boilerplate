@@ -61,7 +61,9 @@ cp .env.example .env
 | `npm run lint` / `format` / `typecheck`          | Kualitas kode (`typecheck` juga menjalankan `bddgen`: step yang hilang = gagal) |
 | `npm run steps:unused`                           | Daftar step definition yang tidak dipakai                                       |
 
-Tag: `@smoke` (alur kritis, cepat), `@regression` (lainnya), plus tag domain (`@auth`, `@login`, ...).
+Tag: `@smoke` (alur kritis, cepat), `@regression` (lainnya), `@email` (butuh Mailpit), `@mfa`, plus tag domain (`@auth`, `@profile`, ...).
+
+Skenario yang bergantung konfigurasi backend men-skip dirinya sendiri dengan alasan jelas: `@mfa-required` (butuh `MFA_REQUIRED_ROLES`), `@registration` (butuh `REGISTRATION_MODE=open`), dan langkah verifikasi email (butuh `EMAIL_VERIFICATION_REQUIRED=true`).
 
 ---
 
@@ -158,6 +160,7 @@ Login lewat **form** hanya diuji di `features/auth/login.feature`; skenario lain
 ## 🛠️ Aturan
 
 - **Locator:** `getByRole` → `getByLabel` (`exact: true`) → `getByTestId` / id dari kontrak. Hindari class CSS & XPath.
+- **Hydration:** navigasi penuh di page object pakai `gotoHydrated()` (atau `waitForHydration()` setelah `reload`) — Next menandai `<html data-hydrated="true">`; mengetik sebelum itu bisa merusak nilai input.
 - **Menunggu:** pakai assertion web-first (`await expect(x).toBeVisible()`). Dilarang `waitForTimeout`, `networkidle`, `force: true` (dijaga ESLint).
 - **Data:** setiap skenario membuat datanya sendiri (`FakerHelper`), jadi skenario bisa paralel. Jangan mengubah akun admin bootstrap.
 - **Env:** hanya lewat `support/env.ts` (`env.baseUrl`, `env.admin`, `env.defaultTimeout`).

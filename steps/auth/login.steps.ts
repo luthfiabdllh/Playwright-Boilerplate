@@ -3,6 +3,7 @@ import { test } from '../../fixtures';
 import type { Role } from '../../support/api/backend';
 import { env } from '../../support/env';
 import { FakerHelper } from '../../support/faker.helper';
+import { scenarioUser } from '../common.steps';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -32,9 +33,7 @@ When('the user signs in with the admin credentials', async ({ loginPage }) => {
 });
 
 When('the user signs in with their credentials', async ({ loginPage, scenario }) => {
-  const user = scenario.user;
-  if (!user)
-    throw new Error('No user in this scenario: add a "... account created by an admin" step');
+  const user = scenarioUser(scenario);
   await loginPage.login(user.email, user.password);
 });
 
