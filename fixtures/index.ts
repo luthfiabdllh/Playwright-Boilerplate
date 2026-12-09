@@ -18,7 +18,7 @@ import { env } from '../support/env';
 import { UserFactory, type TestUser } from '../support/factories/users';
 import { Mailbox } from '../support/mail/mailpit';
 import { signInBrowser, type Credentials } from '../support/session';
-import { TotpDevice } from '../support/totp';
+import { adminTrustedDevice } from '../support/admin-session';
 
 /** Per-scenario state shared between steps (the BDD "world"). */
 export interface ScenarioState {
@@ -76,11 +76,17 @@ export const test = base.extend<AppFixtures, WorkerFixtures>({
   adminToken: [
     async ({ api }, use) => {
       const admin = env.admin;
-      const device = admin.totpSecret ? new TotpDevice(admin.totpSecret) : undefined;
       let cached: { token: string; at: number } | undefined;
       await use(async () => {
         if (!cached || Date.now() - cached.at > ADMIN_TOKEN_REUSE_MS) {
-          cached = { token: await api.signIn(admin.email, admin.password, device), at: Date.now() };
+          // 2FA admin: the global setup's remembered device answers the code
+          const token = await api.signIn(
+            admin.email,
+            admin.password,
+            undefined,
+            adminTrustedDevice(),
+          );
+          cached = { token, at: Date.now() };
         }
         return cached.token;
       });
@@ -160,11 +166,22 @@ export const test = base.extend<AppFixtures, WorkerFixtures>({
 
   adminPage: async ({ page, signIn }, use) => {
     const admin = env.admin;
-    await signIn({
-      email: admin.email,
-      password: admin.password,
-      device: admin.totpSecret ? new TotpDevice(admin.totpSecret) : undefined,
-    });
+    const trustedDevice = adminTrustedDevice();
+    if (trustedDevice) {
+      // The BFF sends this cookie with the login: no 2FA code needed
+      await page.context().addCookies([
+        {
+          name: 'trusted_device',
+          value: trustedDevice,
+          domain: new URL(env.baseUrl).hostname,
+          path: '/api/auth',
+          secure: new URL(env.baseUrl).protocol === 'https:',
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+    }
+    await signIn({ email: admin.email, password: admin.password });
     await use(page);
   },
 

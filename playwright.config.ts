@@ -9,6 +9,8 @@ const testDir = defineBddConfig({
 
 export default defineConfig({
   testDir,
+  // Host allowlist + one 2FA sign-in for the bootstrap admin
+  globalSetup: './support/global-setup.ts',
 
   // Every scenario creates its own data, so scenarios can run in parallel.
   fullyParallel: true,

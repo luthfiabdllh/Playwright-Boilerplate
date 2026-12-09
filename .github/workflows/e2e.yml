@@ -47,6 +47,8 @@ jobs:
       BASE_URL: ${{ inputs.base_url || github.event.client_payload.base_url || vars.BASE_URL }}
       API_URL: ${{ inputs.api_url || github.event.client_payload.api_url || vars.API_URL }}
       MAILPIT_URL: ${{ vars.MAILPIT_URL }}
+      # Required: hosts the suite may touch (never production)
+      E2E_ALLOWED_HOSTS: ${{ vars.E2E_ALLOWED_HOSTS }}
       MAILPIT_USERNAME: ${{ secrets.MAILPIT_USERNAME }}
       MAILPIT_PASSWORD: ${{ secrets.MAILPIT_PASSWORD }}
       ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}

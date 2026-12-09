@@ -19,6 +19,11 @@ const schema = z.object({
   ADMIN_PASSWORD: z.string().min(1).optional(),
   /** Base32 secret, only when the bootstrap admin has 2FA (e.g. MFA_REQUIRED_ROLES=admin). */
   ADMIN_TOTP_SECRET: z.string().optional(),
+  /**
+   * Hosts the suite may run against (it creates and deletes data there).
+   * Comma-separated; `*.example.com` matches subdomains. Never list production.
+   */
+  E2E_ALLOWED_HOSTS: z.string().default('localhost,127.0.0.1,::1'),
   /** Default timeout for assertions and actions (ms). */
   DEFAULT_TIMEOUT: z.coerce.number().int().positive().default(10_000),
   CI: z
@@ -53,6 +58,9 @@ export const env = {
     password: vars.MAILPIT_PASSWORD,
   },
   defaultTimeout: vars.DEFAULT_TIMEOUT,
+  allowedHosts: vars.E2E_ALLOWED_HOSTS.split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean),
   isCI: vars.CI,
 
   get admin() {

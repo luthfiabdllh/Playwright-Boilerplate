@@ -37,13 +37,21 @@ export class BackendApi {
   // ─── Sessions ───────────────────────────────────────────────────────────
 
   /** First sign-in step, as the backend returns it. */
-  login(email: string, password: string) {
-    return this.call<SignInResult>('POST', '/auth/login', { email, password });
+  login(email: string, password: string, trustedDeviceToken?: string) {
+    return this.call<SignInResult>('POST', '/auth/login', { email, password, trustedDeviceToken });
   }
 
-  /** Access token for an account (answers the 2FA step when a device is given). */
-  async signIn(email: string, password: string, device?: TotpDevice): Promise<string> {
-    const result = await this.login(email, password);
+  /**
+   * Access token for an account. Answers the 2FA step with a remembered-device
+   * token (no code needed) or, failing that, a code from the device.
+   */
+  async signIn(
+    email: string,
+    password: string,
+    device?: TotpDevice,
+    trustedDeviceToken?: string,
+  ): Promise<string> {
+    const result = await this.login(email, password, trustedDeviceToken);
     if (result.status === 'authenticated') return result.accessToken;
     if (result.status === 'mfa_required' && device) {
       const verified = await this.call<SignInResult>('POST', '/auth/mfa/verify', {
@@ -53,6 +61,21 @@ export class BackendApi {
       if (verified.status === 'authenticated') return verified.accessToken;
     }
     throw new Error(`Cannot sign in ${email} through the API: ${result.status}`);
+  }
+
+  /** Signs in with a 2FA code and "remember this device"; returns the device token. */
+  async rememberDevice(email: string, password: string, device: TotpDevice): Promise<string> {
+    const first = await this.login(email, password);
+    if (first.status !== 'mfa_required') {
+      throw new Error(`Expected ${email} to need a 2FA code, got: ${first.status}`);
+    }
+    const verified = await this.call<SignInResult & { trustedDeviceToken?: string }>(
+      'POST',
+      '/auth/mfa/verify',
+      { mfaToken: first.mfaToken, code: await device.code(), rememberDevice: true },
+    );
+    if (!verified.trustedDeviceToken) throw new Error(`No trusted-device token for ${email}`);
+    return verified.trustedDeviceToken;
   }
 
   /** Forced 2FA setup during sign-in (`mfa_setup_required`), like the setup screen does. */
