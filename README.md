@@ -33,11 +33,16 @@ npx playwright install chromium   # lihat catatan di bawah bila ada beberapa ver
 cp .env.example .env
 ```
 
-| Variabel                         | Keterangan                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `BASE_URL`                       | URL app Next (default `http://localhost:3000`)                                                                |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Admin bootstrap hasil seed Nest (tanpa 2FA). Hanya untuk menyiapkan data — test tidak boleh mengubah akun ini |
-| `DEFAULT_TIMEOUT`                | Timeout assertion & aksi (ms, default 10000)                                                                  |
+| Variabel                                                  | Keterangan                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `BASE_URL`                                                | URL app Next (default `http://localhost:3000`)                                                    |
+| `API_URL`                                                 | API Nest termasuk versi (default `http://localhost:4000/v1`) — untuk menyiapkan data              |
+| `MAILPIT_URL` (+ `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`) | Mailpit yang menerima email backend (default `http://localhost:8025`)                             |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD`                          | Admin bootstrap hasil seed Nest. Hanya untuk menyiapkan data — test tidak boleh mengubah akun ini |
+| `ADMIN_TOTP_SECRET`                                       | Hanya bila admin wajib 2FA (`MFA_REQUIRED_ROLES=admin`)                                           |
+| `DEFAULT_TIMEOUT`                                         | Timeout assertion & aksi (ms, default 10000)                                                      |
+
+> **Backend untuk E2E:** suite login berkali-kali dari satu IP. Di `.env` nest-boilerplate set `THROTTLE_AUTH_LIMIT=1000`, `THROTTLE_EMAIL_LIMIT=1000`, `THROTTLE_REFRESH_LIMIT=1000` (lokal/staging saja), dan email harus masuk ke Mailpit (`MAIL_TRANSPORT=smtp`, `SMTP_URL=smtp://localhost:1025`).
 
 > Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
 
@@ -133,6 +138,22 @@ Then('the user sees the users table', async ({ usersPage }) => {
 ```
 
 ---
+
+## 🧰 Fixture & data test
+
+| Fixture                      | Kegunaan                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                      | `await users.create({ role: 'moderator', mfa: true })` → user nyata (dibuat admin via API, password diset dari email di Mailpit, 2FA opsional). Dihapus + email dibersihkan otomatis di akhir test |
+| `signIn`                     | `await signIn(user)` → login lewat BFF tanpa UI (cookie httpOnly masuk ke browser), menjawab 2FA bila user punya `device`                                                                          |
+| `adminPage`                  | Page yang sudah login sebagai admin bootstrap (lewat BFF)                                                                                                                                          |
+| `mailbox`                    | `await mailbox.waitForToken(email, /reset your/i, 'reset-password')` → token dari link di email                                                                                                    |
+| `api` / `adminToken`         | Klien API Nest (worker-scoped) untuk menyiapkan data lain                                                                                                                                          |
+| `scenario`                   | State per skenario yang dibagi antar step (mis. `scenario.user`)                                                                                                                                   |
+| `loginPage`, `dashboardPage` | Page object                                                                                                                                                                                        |
+
+`TestUser.device` adalah authenticator tiruan (`support/totp.ts`): `await user.device.code()` memberi kode TOTP yang belum pernah dipakai (backend menolak kode yang sama dua kali).
+
+Login lewat **form** hanya diuji di `features/auth/login.feature`; skenario lain memakai `signIn` / `adminPage` agar cepat.
 
 ## 🛠️ Aturan
 

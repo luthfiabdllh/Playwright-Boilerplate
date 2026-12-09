@@ -1,5 +1,6 @@
 import { createBdd } from 'playwright-bdd';
 import { test } from '../../fixtures';
+import type { Role } from '../../support/api/backend';
 import { env } from '../../support/env';
 import { FakerHelper } from '../../support/faker.helper';
 
@@ -16,13 +17,25 @@ Given(
   },
 );
 
-// The `adminPage` fixture signs in before the step runs.
-Given('the user is signed in as the admin', ({ adminPage }) => {
+Given('a {string} account created by an admin', async ({ users, scenario }, role: string) => {
+  scenario.user = await users.create({ role: role as Role });
+});
+
+// The `adminPage` fixture signs in (through the BFF) before the step runs.
+Given('the user is signed in as the admin', async ({ adminPage, dashboardPage }) => {
   void adminPage;
+  await dashboardPage.goto();
 });
 
 When('the user signs in with the admin credentials', async ({ loginPage }) => {
   await loginPage.login(env.admin.email, env.admin.password);
+});
+
+When('the user signs in with their credentials', async ({ loginPage, scenario }) => {
+  const user = scenario.user;
+  if (!user)
+    throw new Error('No user in this scenario: add a "... account created by an admin" step');
+  await loginPage.login(user.email, user.password);
 });
 
 When('the user signs in with an unknown email', async ({ loginPage }) => {

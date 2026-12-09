@@ -8,6 +8,13 @@ Feature: Login
     When the user signs in with the admin credentials
     Then the user is on the dashboard
 
+  @smoke
+  Scenario: A user created by an admin signs in with the password they set
+    Given a "user" account created by an admin
+    And the user opens the login page
+    When the user signs in with their credentials
+    Then the user is on the dashboard
+
   @regression
   Scenario: Returning to the requested page after login
     Given the user opens the login page to continue to "/users"

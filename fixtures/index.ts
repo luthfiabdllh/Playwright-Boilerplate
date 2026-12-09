@@ -1,21 +1,73 @@
 import { test as base } from 'playwright-bdd';
-import type { Page } from '@playwright/test';
+import { request as playwrightRequest, type Page } from '@playwright/test';
 import { DashboardPage } from '../pages/DashboardPage';
 import { LoginPage } from '../pages/LoginPage';
+import { BackendApi } from '../support/api/backend';
 import { env } from '../support/env';
+import { UserFactory, type TestUser } from '../support/factories/users';
+import { Mailbox } from '../support/mail/mailpit';
+import { signInBrowser, type Credentials } from '../support/session';
+import { TotpDevice } from '../support/totp';
+
+/** Per-scenario state shared between steps (the BDD "world"). */
+export interface ScenarioState {
+  user?: TestUser;
+  [key: string]: unknown;
+}
+
+export type WorkerFixtures = {
+  api: BackendApi;
+  /** Access token of the bootstrap admin, refreshed before it expires. */
+  adminToken: () => Promise<string>;
+};
 
 export type AppFixtures = {
   loginPage: LoginPage;
   dashboardPage: DashboardPage;
+  mailbox: Mailbox;
+  users: UserFactory;
+  /** Signs the page in through the BFF (no UI). */
+  signIn: (credentials: Credentials) => Promise<void>;
   /** A page signed in as the bootstrap admin. */
   adminPage: Page;
+  scenario: ScenarioState;
 };
+
+const ADMIN_TOKEN_REUSE_MS = 10 * 60_000; // access tokens live 15 minutes
 
 /**
  * Fixtures shared by all steps. Extends `playwright-bdd` (required by v8+);
  * step files get them through `createBdd(test)`.
  */
-export const test = base.extend<AppFixtures>({
+export const test = base.extend<AppFixtures, WorkerFixtures>({
+  // ─── Worker scope: one API client and admin session per worker ─────────
+
+  api: [
+    async ({}, use) => {
+      const context = await playwrightRequest.newContext();
+      await use(new BackendApi(context));
+      await context.dispose();
+    },
+    { scope: 'worker' },
+  ],
+
+  adminToken: [
+    async ({ api }, use) => {
+      const admin = env.admin;
+      const device = admin.totpSecret ? new TotpDevice(admin.totpSecret) : undefined;
+      let cached: { token: string; at: number } | undefined;
+      await use(async () => {
+        if (!cached || Date.now() - cached.at > ADMIN_TOKEN_REUSE_MS) {
+          cached = { token: await api.signIn(admin.email, admin.password, device), at: Date.now() };
+        }
+        return cached.token;
+      });
+    },
+    { scope: 'worker' },
+  ],
+
+  // ─── Test scope ─────────────────────────────────────────────────────────
+
   loginPage: async ({ page }, use) => {
     await use(new LoginPage(page));
   },
@@ -24,11 +76,32 @@ export const test = base.extend<AppFixtures>({
     await use(new DashboardPage(page));
   },
 
-  adminPage: async ({ page, loginPage }, use) => {
-    await loginPage.goto();
-    await loginPage.login(env.admin.email, env.admin.password);
-    await loginPage.expectSignedInAt();
+  mailbox: async ({ request }, use) => {
+    await use(new Mailbox(request));
+  },
+
+  users: async ({ api, mailbox, adminToken }, use) => {
+    const factory = new UserFactory(api, mailbox, adminToken);
+    await use(factory);
+    await factory.cleanup();
+  },
+
+  signIn: async ({ page }, use) => {
+    await use((credentials) => signInBrowser(page, credentials));
+  },
+
+  adminPage: async ({ page, signIn }, use) => {
+    const admin = env.admin;
+    await signIn({
+      email: admin.email,
+      password: admin.password,
+      device: admin.totpSecret ? new TotpDevice(admin.totpSecret) : undefined,
+    });
     await use(page);
+  },
+
+  scenario: async ({}, use) => {
+    await use({});
   },
 });
 

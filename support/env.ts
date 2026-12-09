@@ -8,9 +8,17 @@ dotenv.config({ path: path.resolve(__dirname, '..', '.env'), quiet: true });
 const schema = z.object({
   /** The Next.js app under test. */
   BASE_URL: z.url().default('http://localhost:3000'),
-  /** Bootstrap admin (seeded in nest-boilerplate, no 2FA): only used to prepare test data. */
+  /** nest-boilerplate API, including the version prefix. Used to prepare test data. */
+  API_URL: z.url().default('http://localhost:4000/v1'),
+  /** Mailpit (or a compatible mail catcher) that receives the backend's emails. */
+  MAILPIT_URL: z.url().default('http://localhost:8025'),
+  MAILPIT_USERNAME: z.string().optional(),
+  MAILPIT_PASSWORD: z.string().optional(),
+  /** Bootstrap admin (seeded in nest-boilerplate): only used to prepare test data. */
   ADMIN_EMAIL: z.email().optional(),
   ADMIN_PASSWORD: z.string().min(1).optional(),
+  /** Base32 secret, only when the bootstrap admin has 2FA (e.g. MFA_REQUIRED_ROLES=admin). */
+  ADMIN_TOTP_SECRET: z.string().optional(),
   /** Default timeout for assertions and actions (ms). */
   DEFAULT_TIMEOUT: z.coerce.number().int().positive().default(10_000),
   CI: z
@@ -38,6 +46,12 @@ const vars = parsed.data;
  */
 export const env = {
   baseUrl: vars.BASE_URL,
+  apiUrl: vars.API_URL.replace(/\/$/, ''),
+  mailpit: {
+    url: vars.MAILPIT_URL.replace(/\/$/, ''),
+    username: vars.MAILPIT_USERNAME,
+    password: vars.MAILPIT_PASSWORD,
+  },
   defaultTimeout: vars.DEFAULT_TIMEOUT,
   isCI: vars.CI,
 
@@ -45,6 +59,10 @@ export const env = {
     if (!vars.ADMIN_EMAIL || !vars.ADMIN_PASSWORD) {
       fail(['ADMIN_EMAIL and ADMIN_PASSWORD are required to run the tests']);
     }
-    return { email: vars.ADMIN_EMAIL, password: vars.ADMIN_PASSWORD };
+    return {
+      email: vars.ADMIN_EMAIL,
+      password: vars.ADMIN_PASSWORD,
+      totpSecret: vars.ADMIN_TOTP_SECRET,
+    };
   },
 };
