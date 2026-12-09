@@ -1,36 +1,96 @@
 # 🎭 Playwright Boilerplate — E2E regression untuk next-boilerplate + nest-boilerplate
 
-Suite regresi end-to-end (BDD) untuk pasangan template **next-boilerplate** (UI + BFF) dan **nest-boilerplate** (API). Smoke test cepat tetap ada di `next-boilerplate/e2e/`; repo ini berisi alur bisnis lengkap dan dijalankan ke lokal atau staging.
+Suite regresi end-to-end (BDD) untuk pasangan template **next-boilerplate** (UI + BFF) dan **nest-boilerplate** (API). Smoke test cepat tetap ada di `next-boilerplate/e2e/` (gate setiap PR); repo ini berisi alur bisnis lengkap dan dijalankan ke **lokal** atau **staging** (nightly, setelah deploy, atau manual).
 
 - **[Playwright](https://playwright.dev/) 1.65** — versi sama dengan next-boilerplate (satu set browser)
 - **[playwright-bdd](https://github.com/vitalets/playwright-bdd) 9** — skenario Gherkin (bahasa Inggris)
 - **[@faker-js/faker](https://fakerjs.dev/)** — data unik per skenario (`e2e+<uuid>@example.test`)
 - **Zod + dotenv** — env tervalidasi di `support/env.ts`
-- **ESLint (eslint-plugin-playwright) + Prettier + tsc**, husky + commitlint (Conventional Commits)
+- **otpauth** — authenticator tiruan untuk skenario 2FA
+- **ESLint (eslint-plugin-playwright) + Prettier + tsc**, husky + lint-staged + commitlint (Conventional Commits)
+
+---
+
+## 🗺️ Cakupan
+
+| Area      | Feature                       | Isi                                                                                                                 |
+| --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Auth      | `auth/login.feature`          | Login sukses, `?next=`, kredensial salah, field kosong, logout, user buatan admin                                   |
+|           | `auth/two-factor.feature`     | Kode authenticator, recovery code, kode salah (sisa percobaan), remember device, setup wajib (`MFA_REQUIRED_ROLES`) |
+|           | `auth/lockout.feature`        | Akun terkunci setelah password salah berulang                                                                       |
+|           | `auth/registration.feature`   | Daftar → login ditolak sebelum verifikasi → link email → login                                                      |
+|           | `auth/password-reset.feature` | Lupa password → link email → password baru; email tak terdaftar mendapat jawaban yang sama                          |
+| Profile   | `profile/profile.feature`     | Ubah nama, email read-only                                                                                          |
+|           | `profile/security.feature`    | Aktif/nonaktif 2FA dari profil, ganti password mengeluarkan perangkat lain                                          |
+| Users     | `users/manage-users.feature`  | Buat (email setup), cari, ganti role, nonaktifkan, hapus                                                            |
+|           | `users/invitations.feature`   | Undang → terima via email → login dengan role undangan; undangan dicabut tidak bisa dipakai                         |
+|           | `users/reset-2fa.feature`     | Admin mereset 2FA user                                                                                              |
+|           | `users/concurrency.feature`   | Dua tab mengedit user yang sama → simpanan kedua ditolak (409)                                                      |
+| RBAC      | `rbac/access.feature`         | Halaman & menu per role, aksi moderator, BFF menolak (403)                                                          |
+| Audit log | `audit/audit-log.feature`     | Perubahan tercatat, filter action, "Load more"                                                                      |
+
+Di luar cakupan: login Google sungguhan (butuh akun Google).
 
 ---
 
 ## 📁 Struktur Proyek
 
 ```
-features/          Skenario Gherkin per domain (auth/, users/, ...)
-steps/             Step definitions — pakai fixture, jangan `new XxxPage(page)`
-pages/             Page Object Models (selektor dari kontrak Next)
-fixtures/index.ts  Fixture bersama (loginPage, dashboardPage, adminPage, ...)
-support/           env.ts (satu-satunya pembaca .env), faker.helper.ts
-.features-gen/     [auto-generated oleh bddgen] jangan diedit / di-commit
+features/<domain>/*.feature   Skenario Gherkin
+steps/<domain>/*.steps.ts     Step definitions (pakai fixture); steps/common.steps.ts untuk step bersama
+pages/*.ts                    Page Object Models — selektor dari kontrak Next
+fixtures/index.ts             Semua fixture (page object, data, sesi)
+support/
+  env.ts                      Satu-satunya pembaca .env (divalidasi Zod)
+  api/backend.ts              Klien API Nest untuk menyiapkan/membersihkan data
+  factories/users.ts          Factory user nyata (+ cleanup)
+  mail/mailpit.ts             Membaca email & token dari Mailpit
+  session.ts                  Login lewat BFF tanpa UI
+  totp.ts                     Authenticator tiruan (TOTP)
+  hydration.ts                Menunggu React selesai hydrate
+  faker.helper.ts             Data acak unik
+.features-gen/                [auto-generated oleh bddgen] jangan diedit / di-commit
 ```
+
+Alur BDD: `features/*.feature` →(`bddgen`)→ `.features-gen/*.spec.js` →(`playwright test`)→ `steps/` → `pages/` + `support/`.
 
 ---
 
-## ⚙️ Setup
+## ⚙️ Setup lokal
 
-Prasyarat: Node 22 (`.nvmrc`), dan app yang diuji sudah jalan — lokal: `nest-boilerplate` (`docker compose up -d`, `npm run start:dev`, admin hasil `npm run db:seed`) + `next-boilerplate` (`npm run dev`).
+Prasyarat: Node 22 (`nvm use`), Docker, dan ketiga repo bersebelahan.
+
+**1. Backend — nest-boilerplate** (Node 24)
+
+```bash
+docker compose up -d            # postgres + mailpit
+npm run db:migrate && npm run db:seed   # admin@example.com / change-me-please
+npm run start:dev               # http://localhost:4000
+```
+
+Tambahkan ke `.env` nest-boilerplate (lokal/staging saja, **jangan** di production):
+
+```env
+MAIL_TRANSPORT=smtp
+SMTP_URL=smtp://localhost:1025
+# Suite login berkali-kali dari satu mesin
+THROTTLE_LIMIT=10000
+THROTTLE_AUTH_LIMIT=1000
+THROTTLE_EMAIL_LIMIT=1000
+THROTTLE_REFRESH_LIMIT=1000
+# BFF lokal meneruskan IP browser
+TRUST_PROXY=127.0.0.1,::1,::ffff:127.0.0.1
+```
+
+**2. Frontend — next-boilerplate** (Node 22): `.env.local` mengarah ke Nest lokal (`BACKEND_API_URL`, `JWT_JWKS_URL`, lihat README-nya), lalu `npm run dev`.
+
+**3. Repo ini**
 
 ```bash
 npm install
-npx playwright install chromium   # lihat catatan di bawah bila ada beberapa versi Playwright
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium
 cp .env.example .env
+npm test
 ```
 
 | Variabel                                                  | Keterangan                                                                                        |
@@ -42,11 +102,7 @@ cp .env.example .env
 | `ADMIN_TOTP_SECRET`                                       | Hanya bila admin wajib 2FA (`MFA_REQUIRED_ROLES=admin`)                                           |
 | `DEFAULT_TIMEOUT`                                         | Timeout assertion & aksi (ms, default 10000)                                                      |
 
-> **Backend untuk E2E:** suite login berkali-kali dari satu IP. Di `.env` nest-boilerplate set `THROTTLE_LIMIT=10000` (semua panggilan BFF datang dari IP server Next), `THROTTLE_AUTH_LIMIT=1000`, `THROTTLE_EMAIL_LIMIT=1000`, `THROTTLE_REFRESH_LIMIT=1000` (lokal/staging saja), dan email harus masuk ke Mailpit (`MAIL_TRANSPORT=smtp`, `SMTP_URL=smtp://localhost:1025`).
-
-> Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
-
-> **Beberapa versi Playwright di satu mesin:** `playwright install` menghapus browser versi lain. Pakai `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium`.
+Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
 
 ---
 
@@ -56,31 +112,17 @@ cp .env.example .env
 | ------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `npm test`                                       | Generate + jalankan semua skenario                                              |
 | `npm run test:smoke`                             | Hanya `@smoke`                                                                  |
+| `npx playwright test --grep "@users\|@rbac"`     | Pilih tag (jalankan `npx bddgen` dulu bila feature berubah)                     |
 | `npm run test:headed` / `test:ui` / `test:debug` | Browser terlihat / UI mode / debug                                              |
 | `npm run report`                                 | Laporan HTML Playwright (`cucumber-report/index.html` untuk laporan Cucumber)   |
 | `npm run lint` / `format` / `typecheck`          | Kualitas kode (`typecheck` juga menjalankan `bddgen`: step yang hilang = gagal) |
 | `npm run steps:unused`                           | Daftar step definition yang tidak dipakai                                       |
 
-Tag: `@smoke` (alur kritis, cepat), `@regression` (lainnya), `@email` (butuh Mailpit), `@mfa`, plus tag domain (`@auth`, `@profile`, ...).
+**Tag:** `@smoke` (alur kritis, cepat), `@regression` (lainnya), `@email` (butuh Mailpit), `@mfa`, `@slow`, plus tag domain (`@auth`, `@users`, `@rbac`, `@audit`, `@profile`, ...).
 
 Skenario yang bergantung konfigurasi backend men-skip dirinya sendiri dengan alasan jelas: `@mfa-required` (butuh `MFA_REQUIRED_ROLES`), `@registration` (butuh `REGISTRATION_MODE=open`), dan langkah verifikasi email (butuh `EMAIL_VERIFICATION_REQUIRED=true`).
 
----
-
-## 🔄 Alur BDD
-
-```
-features/*.feature   →(bddgen)→  .features-gen/*.spec.js  →(playwright)→  steps/*.steps.ts
-                                                                                   ↓
-                                                                          pages/*.ts (POM)
-                                                                                   ↓
-                                                                 support/env.ts + faker.helper.ts
-```
-
-1. **Tulis skenario** di `features/` dalam format Gherkin
-2. **Jalankan `npm run generate`** → playwright-bdd menghasilkan spec files di `.features-gen/`
-3. **Step definitions** di `steps/` dieksekusi oleh Playwright
-4. **POM** di `pages/` mengenkapsulasi semua interaksi UI
+Laporan: `playwright-report/` (screenshot, video & trace saat gagal), `cucumber-report/index.html`, dan `test-results/junit.xml` di CI.
 
 ---
 
@@ -89,38 +131,42 @@ features/*.feature   →(bddgen)→  .features-gen/*.spec.js  →(playwright)→
 ### 1. Skenario (`features/<domain>/<nama>.feature`)
 
 ```gherkin
-@users
-Feature: Users list
+@products
+Feature: Products
 
   @smoke
-  Scenario: Admin sees the users list
-    Given the user is signed in as the admin
-    When the user opens the users page
-    Then the user sees the users table
+  Scenario: An admin sees a product they created
+    Given an admin is signed in
+    And a product created through the API
+    When the admin opens the products page
+    Then the product is listed
 ```
 
-### 2. Page Object (`pages/UsersPage.ts`)
+Pakai ulang step yang ada (`a "user" account created by an admin`, `the user is signed in`, `an admin is signed in`, ...) — `npm run steps:unused` dan `steps/common.steps.ts` membantu menemukannya.
+
+### 2. Page Object (`pages/ProductsPage.ts`)
 
 Selektor diambil dari **kontrak selektor** di `next-boilerplate/AGENTS.md` (id, label, `data-testid`). Butuh selektor baru? Tambahkan di Next + tabel kontraknya dulu — jangan pakai class CSS.
 
 ```typescript
 import { expect, type Locator, type Page } from '@playwright/test';
+import { gotoHydrated } from '../support/hydration';
 
-export class UsersPage {
+export class ProductsPage {
   readonly rows: Locator;
 
   constructor(readonly page: Page) {
-    this.rows = page.getByTestId('user-row');
+    this.rows = page.getByTestId('product-row');
   }
 
   async goto() {
-    await this.page.goto('/users');
-    await expect(this.page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
+    await gotoHydrated(this.page, '/products');
+    await expect(this.page.getByRole('heading', { name: 'Products', level: 1 })).toBeVisible();
   }
 }
 ```
 
-Daftarkan sebagai fixture di `fixtures/index.ts` (`usersPage: async ({ page }, use) => use(new UsersPage(page))`).
+Daftarkan di `fixtures/index.ts` (`productsPage: async ({ page }, use) => { await use(new ProductsPage(page)); }`). Data lewat API: tambahkan method di `support/api/backend.ts` dan bersihkan di teardown fixture (contoh: `UserFactory`).
 
 ### 3. Step definitions (`steps/<domain>/<nama>.steps.ts`)
 
@@ -130,12 +176,12 @@ import { expect, test } from '../../fixtures';
 
 const { When, Then } = createBdd(test);
 
-When('the user opens the users page', async ({ usersPage }) => {
-  await usersPage.goto();
+When('the admin opens the products page', async ({ productsPage }) => {
+  await productsPage.goto();
 });
 
-Then('the user sees the users table', async ({ usersPage }) => {
-  await expect(usersPage.rows.first()).toBeVisible();
+Then('the product is listed', async ({ productsPage, scenario }) => {
+  await expect(productsPage.rows.filter({ hasText: String(scenario.productName) })).toBeVisible();
 });
 ```
 
@@ -143,52 +189,95 @@ Then('the user sees the users table', async ({ usersPage }) => {
 
 ## 🧰 Fixture & data test
 
-| Fixture                      | Kegunaan                                                                                                                                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                      | `await users.create({ role: 'moderator', mfa: true })` → user nyata (dibuat admin via API, password diset dari email di Mailpit, 2FA opsional). Dihapus + email dibersihkan otomatis di akhir test |
-| `signIn`                     | `await signIn(user)` → login lewat BFF tanpa UI (cookie httpOnly masuk ke browser), menjawab 2FA bila user punya `device`                                                                          |
-| `adminPage`                  | Page yang sudah login sebagai admin bootstrap (lewat BFF)                                                                                                                                          |
-| `mailbox`                    | `await mailbox.waitForToken(email, /reset your/i, 'reset-password')` → token dari link di email                                                                                                    |
-| `api` / `adminToken`         | Klien API Nest (worker-scoped) untuk menyiapkan data lain                                                                                                                                          |
-| `scenario`                   | State per skenario yang dibagi antar step (mis. `scenario.user`)                                                                                                                                   |
-| `loginPage`, `dashboardPage` | Page object                                                                                                                                                                                        |
+| Fixture                                      | Kegunaan                                                                                                                                                                                              |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                                      | `await users.create({ role: 'moderator', mfa: true })` → user nyata (dibuat admin via API, password diset dari email di Mailpit, 2FA opsional / otomatis bila role mewajibkan). Dihapus di akhir test |
+| `signIn`                                     | `await signIn(user)` → login lewat BFF tanpa UI (cookie httpOnly masuk ke browser), menjawab 2FA bila user punya `device`                                                                             |
+| `adminPage`                                  | Page yang sudah login sebagai admin bootstrap (lewat BFF)                                                                                                                                             |
+| `otherDevice`                                | `const page = await otherDevice()` → sesi browser kedua (perangkat lain / invitee)                                                                                                                    |
+| `mailbox`                                    | `await mailbox.waitForToken(email, /reset your/i, 'reset-password')` → token dari link di email                                                                                                       |
+| `api` / `adminToken`                         | Klien API Nest (worker-scoped) untuk menyiapkan data lain                                                                                                                                             |
+| `scenario`                                   | State per skenario yang dibagi antar step (mis. `scenario.user`)                                                                                                                                      |
+| `loginPage`, `usersPage`, `profilePage`, ... | Page object                                                                                                                                                                                           |
 
-`TestUser.device` adalah authenticator tiruan (`support/totp.ts`): `await user.device.code()` memberi kode TOTP yang belum pernah dipakai (backend menolak kode yang sama dua kali).
+`TestUser.device` adalah authenticator tiruan (`support/totp.ts`): `await user.device.code()` memberi kode TOTP yang belum pernah dipakai (backend menolak kode yang sama dua kali). Login lewat BFF memakai recovery code selama masih ada, agar kode TOTP tersisa untuk langkah UI.
 
 Login lewat **form** hanya diuji di `features/auth/login.feature`; skenario lain memakai `signIn` / `adminPage` agar cepat.
+
+---
 
 ## 🛠️ Aturan
 
 - **Locator:** `getByRole` → `getByLabel` (`exact: true`) → `getByTestId` / id dari kontrak. Hindari class CSS & XPath.
 - **Hydration:** navigasi penuh di page object pakai `gotoHydrated()` (atau `waitForHydration()` setelah `reload`) — Next menandai `<html data-hydrated="true">`; mengetik sebelum itu bisa merusak nilai input.
-- **Menunggu:** pakai assertion web-first (`await expect(x).toBeVisible()`). Dilarang `waitForTimeout`, `networkidle`, `force: true` (dijaga ESLint).
-- **Data:** setiap skenario membuat datanya sendiri (`FakerHelper`), jadi skenario bisa paralel. Jangan mengubah akun admin bootstrap.
-- **Env:** hanya lewat `support/env.ts` (`env.baseUrl`, `env.admin`, `env.defaultTimeout`).
+- **Menunggu:** assertion web-first (`await expect(x).toBeVisible()`); hal asinkron di backend (audit log via outbox, email) pakai `expect.poll` / `toPass`. Dilarang `waitForTimeout`, `networkidle`, `force: true` (dijaga ESLint).
+- **Data:** setiap skenario membuat datanya sendiri dan membersihkannya, jadi skenario bisa paralel dan diulang. Jangan mengubah akun admin bootstrap.
+- **Env:** hanya lewat `support/env.ts` (`env.baseUrl`, `env.apiUrl`, `env.admin`, ...).
+- **Commit:** Conventional Commits (`test(users): ...`, `chore(deps): ...`), dijaga commitlint.
 
 ---
 
-## 📊 Laporan Test
+## 🤖 CI (GitHub Actions)
 
-Setelah menjalankan test, buka laporan HTML:
+| Workflow  | Pemicu                                 | Isi                                                  |
+| --------- | -------------------------------------- | ---------------------------------------------------- |
+| `ci.yml`  | PR & push ke `main`                    | lint, format, typecheck (+ `bddgen`) — tanpa browser |
+| `e2e.yml` | `repository_dispatch` `deploy-staging` | `@smoke` ke staging                                  |
+|           | nightly 02:00 WIB                      | semua skenario                                       |
+|           | manual (Actions → E2E → Run workflow)  | input `grep` (tag), `base_url`, `api_url`            |
 
-```bash
-npm run report
+Kegagalan run otomatis membuka (atau menambah komentar pada) satu issue berlabel **`e2e-failure`**; run hijau berikutnya menutupnya. Laporan HTML/Cucumber/JUnit ada di artifact `e2e-reports` (14 hari).
+
+**Settings → Secrets and variables → Actions:**
+
+| Nama                                     | Jenis    | Isi                                          |
+| ---------------------------------------- | -------- | -------------------------------------------- |
+| `BASE_URL`                               | Variable | URL Next staging                             |
+| `API_URL`                                | Variable | URL API Nest staging, termasuk `/v1`         |
+| `MAILPIT_URL`                            | Variable | Mailpit staging (bisa diakses runner GitHub) |
+| `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`  | Secret   | Basic auth Mailpit (opsional, disarankan)    |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | Secret   | Admin bootstrap staging                      |
+| `E2E_ADMIN_TOTP_SECRET`                  | Secret   | Hanya bila admin wajib 2FA                   |
+
+**Syarat staging:** email backend masuk ke Mailpit tersebut (`MAIL_TRANSPORT=smtp`, `SMTP_URL` ke Mailpit), batas `THROTTLE_*` dinaikkan seperti lokal, `TRUST_PROXY` berisi alamat BFF, dan admin bootstrap ada (`npm run db:seed`). Suite berjalan satu per satu per lingkungan (`concurrency: e2e`) karena memakai database & mailbox yang sama.
+
+### Memicu E2E setelah deploy
+
+Tambahkan di akhir pipeline deploy staging (repo next atau nest), dengan secret `E2E_DISPATCH_TOKEN` = fine-grained PAT untuk repo ini dengan izin **Contents: Read and write**:
+
+```yaml
+- name: Trigger E2E smoke
+  env:
+    GH_TOKEN: ${{ secrets.E2E_DISPATCH_TOKEN }}
+  run: |
+    gh api repos/<owner>/playwright-boilerplate/dispatches \
+      -f event_type=deploy-staging \
+      -f 'client_payload[base_url]=https://staging.example.com' \
+      -f 'client_payload[api_url]=https://api.staging.example.com/v1'
 ```
 
-Laporan tersimpan di folder `playwright-report/` dan berisi:
+`client_payload` opsional — tanpa itu dipakai variable `BASE_URL` / `API_URL`.
 
-- ✅ / ❌ Status setiap skenario
-- 📸 Screenshot saat test gagal
-- 🎥 Video recording saat test gagal
-- 🔍 Trace viewer untuk debugging
+---
+
+## 🧯 Troubleshooting
+
+| Gejala                                                               | Penyebab & solusi                                                                                                       |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Executable doesn't exist` di repo lain setelah `playwright install` | `playwright install` menghapus browser versi lain — pakai `PLAYWRIGHT_SKIP_BROWSER_GC=1`, atau samakan versi Playwright |
+| Banyak test gagal acak, log Nest berisi `429` / `RATE_LIMITED`       | Batas `THROTTLE_*` backend belum dinaikkan untuk E2E                                                                    |
+| Halaman tampil tapi menu/tombol admin hilang                         | `/auth/me` gagal (sering 429) — lihat baris di atas                                                                     |
+| `No /reset-password link in "..."` / email tidak datang              | Backend tidak mengirim ke Mailpit (`MAIL_TRANSPORT`, `SMTP_URL`) atau `MAILPIT_URL` salah                               |
+| Teks input tergabung / hilang saat mengetik                          | Page object tidak menunggu hydration — pakai `gotoHydrated()`                                                           |
+| Skenario `@mfa-required` / `@registration` selalu di-skip            | Sesuai konfigurasi backend (`MFA_REQUIRED_ROLES`, `REGISTRATION_MODE`) — alasannya tertulis di laporan                  |
 
 ---
 
 ## 🗂️ Konvensi Penamaan
 
-| Tipe             | Konvensi          | Contoh                   |
-| ---------------- | ----------------- | ------------------------ |
-| Feature file     | `<modul>.feature` | `login.feature`          |
-| Page Object      | `<Nama>Page.ts`   | `LoginPage.ts`           |
-| Step definitions | `<nama>.steps.ts` | `login.steps.ts`         |
-| Tag BDD          | `@<tag>`          | `@auth`, `@login-sukses` |
+| Tipe             | Konvensi                               | Contoh                      |
+| ---------------- | -------------------------------------- | --------------------------- |
+| Feature file     | `features/<domain>/<nama>.feature`     | `users/invitations.feature` |
+| Page Object      | `<Nama>Page.ts`                        | `UsersPage.ts`              |
+| Step definitions | `steps/<domain>/<nama>.steps.ts`       | `users/users.steps.ts`      |
+| Tag              | `@<domain>` + `@smoke` / `@regression` | `@users @smoke`             |

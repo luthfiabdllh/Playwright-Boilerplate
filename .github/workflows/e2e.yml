@@ -1,0 +1,131 @@
+name: E2E
+
+# Runs the suite against a deployed environment (staging):
+#   - after a deploy  → repository_dispatch `deploy-staging` → @smoke only
+#   - every night     → 02:00 WIB (19:00 UTC) → every scenario
+#   - manually        → Actions → E2E → Run workflow (tag filter + URLs)
+# Failures of the automatic runs open (or update) one `e2e-failure` issue,
+# closed again by the next green run. See README → "CI".
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: 'Tag filter, e.g. @smoke or "@users|@rbac" (empty = every scenario)'
+        required: false
+        default: ''
+      base_url:
+        description: 'Next.js app URL (empty = repository variable BASE_URL)'
+        required: false
+        default: ''
+      api_url:
+        description: 'Nest API URL incl. /v1 (empty = repository variable API_URL)'
+        required: false
+        default: ''
+  repository_dispatch:
+    types: [deploy-staging]
+
+# One run at a time per environment: runs share its database and mailbox.
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      # Inputs and payloads are passed through env, never interpolated into scripts.
+      GREP: ${{ github.event_name == 'repository_dispatch' && '@smoke' || inputs.grep || '' }}
+      BASE_URL: ${{ inputs.base_url || github.event.client_payload.base_url || vars.BASE_URL }}
+      API_URL: ${{ inputs.api_url || github.event.client_payload.api_url || vars.API_URL }}
+      MAILPIT_URL: ${{ vars.MAILPIT_URL }}
+      MAILPIT_USERNAME: ${{ secrets.MAILPIT_USERNAME }}
+      MAILPIT_PASSWORD: ${{ secrets.MAILPIT_PASSWORD }}
+      ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+      ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+      ADMIN_TOTP_SECRET: ${{ secrets.E2E_ADMIN_TOTP_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run scenarios
+        run: |
+          args=()
+          if [ -n "$GREP" ]; then args+=(--grep "$GREP"); fi
+          npx bddgen
+          npx playwright test "${args[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### E2E — ${GITHUB_EVENT_NAME}"
+            echo "- App: \`${BASE_URL}\`"
+            echo "- API: \`${API_URL}\`"
+            echo "- Scenarios: \`${GREP:-all}\`"
+            echo "- Reports: see the artifacts of this run (Playwright HTML, Cucumber HTML, JUnit)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-reports
+          path: |
+            playwright-report/
+            cucumber-report/
+            test-results/
+          retention-days: 14
+
+  notify:
+    name: Failure issue
+    needs: e2e
+    # Automatic runs only; a manual run reports to whoever started it.
+    if: always() && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.e2e.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TRIGGER: ${{ github.event_name == 'schedule' && 'nightly' || 'after deploy' }}
+    steps:
+      - name: Open, update or close the e2e-failure issue
+        run: |
+          label=e2e-failure
+          gh label create "$label" --color B60205 \
+            --description "E2E suite failing on staging" 2>/dev/null || true
+          issue=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+
+          if [ "$RESULT" = "success" ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "Green again (${TRIGGER}): ${RUN_URL}"
+            fi
+            exit 0
+          fi
+
+          body="The ${TRIGGER} E2E run ended with **${RESULT}**.
+
+          - Run and reports: ${RUN_URL}
+          - Commit: ${GITHUB_SHA}"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --title "E2E failing on staging" --label "$label" --body "$body"
+          fi
