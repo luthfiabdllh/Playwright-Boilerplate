@@ -35,6 +35,7 @@ export interface CreateUserOptions {
  */
 export class UserFactory {
   private readonly created: { id?: string; email: string }[] = [];
+  private readonly invited: string[] = [];
 
   constructor(
     private readonly api: BackendApi,
@@ -79,8 +80,21 @@ export class UserFactory {
     this.created.push({ email });
   }
 
+  /** Revokes the invitation to `email` if it is still open when the test ends. */
+  trackInvitation(email: string) {
+    this.invited.push(email);
+    this.trackEmail(email);
+  }
+
   async cleanup(): Promise<void> {
     const token = await this.adminToken();
+    if (this.invited.length > 0) {
+      const open = await this.api.listInvitations(token);
+      for (const invitation of open.filter((i) => this.invited.includes(i.email))) {
+        await this.api.revokeInvitation(token, invitation.id);
+      }
+      this.invited.length = 0;
+    }
     for (const { id, email } of this.created.splice(0)) {
       const userId = id ?? (await this.api.findUserByEmail(token, email))?.id;
       if (userId) await this.api.deleteUser(token, userId);

@@ -6,10 +6,13 @@ import {
   ResetPasswordPage,
   VerifyEmailPage,
 } from '../pages/AuthLinkPages';
+import { AuditLogPage } from '../pages/AuditLogPage';
 import { DashboardPage } from '../pages/DashboardPage';
+import { InviteDialog } from '../pages/InviteDialog';
 import { LoginPage } from '../pages/LoginPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { TwoFactorPage } from '../pages/TwoFactorPage';
+import { UsersPage } from '../pages/UsersPage';
 import { BackendApi } from '../support/api/backend';
 import { env } from '../support/env';
 import { UserFactory, type TestUser } from '../support/factories/users';
@@ -38,6 +41,9 @@ export type AppFixtures = {
   resetPasswordPage: ResetPasswordPage;
   verifyEmailPage: VerifyEmailPage;
   profilePage: ProfilePage;
+  usersPage: UsersPage;
+  inviteDialog: InviteDialog;
+  auditLogPage: AuditLogPage;
   /** A second, independent browser session ("another device"), closed after the test. */
   otherDevice: () => Promise<Page>;
   mailbox: Mailbox;
@@ -114,6 +120,18 @@ export const test = base.extend<AppFixtures, WorkerFixtures>({
 
   profilePage: async ({ page }, use) => {
     await use(new ProfilePage(page));
+  },
+
+  usersPage: async ({ page }, use) => {
+    await use(new UsersPage(page));
+  },
+
+  inviteDialog: async ({ page }, use) => {
+    await use(new InviteDialog(page));
+  },
+
+  auditLogPage: async ({ page }, use) => {
+    await use(new AuditLogPage(page));
   },
 
   otherDevice: async ({ browser }, use) => {

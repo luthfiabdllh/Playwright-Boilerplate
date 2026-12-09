@@ -100,6 +100,23 @@ export class BackendApi {
     }
   }
 
+  listInvitations(token: string) {
+    return this.call<{ id: string; email: string }[]>(
+      'GET',
+      '/users/invitations?limit=100',
+      undefined,
+      token,
+    );
+  }
+
+  async revokeInvitation(token: string, id: string): Promise<void> {
+    try {
+      await this.call('DELETE', `/users/invitations/${id}`, undefined, token);
+    } catch (error) {
+      if (!(error instanceof BackendError && error.status === 404)) throw error;
+    }
+  }
+
   createInvitation(token: string, body: { email: string; role: Role }) {
     return this.call<{ id: string; email: string; role: Role }>(
       'POST',

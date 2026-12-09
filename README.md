@@ -42,7 +42,7 @@ cp .env.example .env
 | `ADMIN_TOTP_SECRET`                                       | Hanya bila admin wajib 2FA (`MFA_REQUIRED_ROLES=admin`)                                           |
 | `DEFAULT_TIMEOUT`                                         | Timeout assertion & aksi (ms, default 10000)                                                      |
 
-> **Backend untuk E2E:** suite login berkali-kali dari satu IP. Di `.env` nest-boilerplate set `THROTTLE_AUTH_LIMIT=1000`, `THROTTLE_EMAIL_LIMIT=1000`, `THROTTLE_REFRESH_LIMIT=1000` (lokal/staging saja), dan email harus masuk ke Mailpit (`MAIL_TRANSPORT=smtp`, `SMTP_URL=smtp://localhost:1025`).
+> **Backend untuk E2E:** suite login berkali-kali dari satu IP. Di `.env` nest-boilerplate set `THROTTLE_LIMIT=10000` (semua panggilan BFF datang dari IP server Next), `THROTTLE_AUTH_LIMIT=1000`, `THROTTLE_EMAIL_LIMIT=1000`, `THROTTLE_REFRESH_LIMIT=1000` (lokal/staging saja), dan email harus masuk ke Mailpit (`MAIL_TRANSPORT=smtp`, `SMTP_URL=smtp://localhost:1025`).
 
 > Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
 

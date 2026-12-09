@@ -96,3 +96,30 @@ export class VerifyEmailPage {
     await expect(this.success).toBeVisible();
   }
 }
+
+/** `/accept-invite?token=` (from the invitation email) */
+export class AcceptInvitePage {
+  readonly nameInput: Locator;
+  readonly passwordInput: Locator;
+  readonly confirmPasswordInput: Locator;
+  readonly submitButton: Locator;
+
+  constructor(readonly page: Page) {
+    this.nameInput = page.locator('#accept-name');
+    this.passwordInput = page.locator('#accept-password');
+    this.confirmPasswordInput = page.locator('#accept-confirm-password');
+    this.submitButton = page.locator('#accept-submit');
+  }
+
+  async goto(token: string) {
+    await gotoHydrated(this.page, `/accept-invite?token=${encodeURIComponent(token)}`);
+    await expect(this.submitButton).toBeVisible();
+  }
+
+  async accept({ name, password }: { name: string; password: string }) {
+    await this.nameInput.fill(name);
+    await this.passwordInput.fill(password);
+    await this.confirmPasswordInput.fill(password);
+    await this.submitButton.click();
+  }
+}
