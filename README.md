@@ -60,6 +60,25 @@ Alur BDD: `features/*.feature` →(`bddgen`)→ `.features-gen/*.spec.js` →(`p
 
 Prasyarat: Node 22 (`nvm use`), Docker, dan ketiga repo bersebelahan.
 
+### Cara cepat: satu perintah (`stack.yml`)
+
+Build production kedua app dari folder saudara + PostgreSQL + Mailpit, dengan env E2E yang sudah cocok (admin hasil seed, throttle dilonggarkan, SMTP ke Mailpit, `TRUST_PROXY`):
+
+```bash
+npm install && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium
+cp .env.example .env
+npm run stack:keys     # sekali: kunci JWT + enkripsi → .stack.env (gitignored)
+npm run stack:up       # build ../nest-boilerplate + ../next-boilerplate (pertama ±5 menit)
+npm test
+npm run stack:down     # hentikan + hapus data
+```
+
+- Lokasi lain: `NEST_DIR=... NEXT_DIR=... npm run stack:up`. Image rilis (GHCR) tanpa build: lihat komentar di `stack.yml`.
+- Port sama dengan development lokal (3000, 4000, 8025): hentikan `npm run dev`, `npm run start:dev`, dan docker compose nest-boilerplate dulu.
+- `npm run stack:logs` untuk log; `curl localhost:3000/api/health` dan `curl localhost:4000/health/live` menampilkan versi.
+
+### Manual (mode development, untuk debugging)
+
 **1. Backend — nest-boilerplate** (Node 24)
 
 ```bash
@@ -109,15 +128,16 @@ Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak bu
 
 ## 🚀 Menjalankan Test
 
-| Command                                          | Deskripsi                                                                       |
-| ------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `npm test`                                       | Generate + jalankan semua skenario                                              |
-| `npm run test:smoke`                             | Hanya `@smoke`                                                                  |
-| `npx playwright test --grep "@users\|@rbac"`     | Pilih tag (jalankan `npx bddgen` dulu bila feature berubah)                     |
-| `npm run test:headed` / `test:ui` / `test:debug` | Browser terlihat / UI mode / debug                                              |
-| `npm run report`                                 | Laporan HTML Playwright (`cucumber-report/index.html` untuk laporan Cucumber)   |
-| `npm run lint` / `format` / `typecheck`          | Kualitas kode (`typecheck` juga menjalankan `bddgen`: step yang hilang = gagal) |
-| `npm run steps:unused`                           | Daftar step definition yang tidak dipakai                                       |
+| Command                                                         | Deskripsi                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `npm test`                                                      | Generate + jalankan semua skenario                                              |
+| `npm run test:smoke`                                            | Hanya `@smoke`                                                                  |
+| `npx playwright test --grep "@users\|@rbac"`                    | Pilih tag (jalankan `npx bddgen` dulu bila feature berubah)                     |
+| `npm run test:headed` / `test:ui` / `test:debug`                | Browser terlihat / UI mode / debug                                              |
+| `npm run report`                                                | Laporan HTML Playwright (`cucumber-report/index.html` untuk laporan Cucumber)   |
+| `npm run lint` / `format` / `typecheck`                         | Kualitas kode (`typecheck` juga menjalankan `bddgen`: step yang hilang = gagal) |
+| `npm run steps:unused`                                          | Daftar step definition yang tidak dipakai                                       |
+| `npm run stack:keys` / `stack:up` / `stack:down` / `stack:logs` | Stack lengkap di Docker (lihat Setup lokal)                                     |
 
 **Tag:** `@smoke` (alur kritis, cepat), `@regression` (lainnya), `@email` (butuh Mailpit), `@mfa`, `@slow`, plus tag domain (`@auth`, `@users`, `@rbac`, `@audit`, `@profile`, ...).
 
@@ -227,7 +247,7 @@ Login lewat **form** hanya diuji di `features/auth/login.feature`; skenario lain
 |           | nightly 02:00 WIB                      | semua skenario                                       |
 |           | manual (Actions → E2E → Run workflow)  | input `grep` (tag), `base_url`, `api_url`            |
 
-Kegagalan run otomatis membuka (atau menambah komentar pada) satu issue berlabel **`e2e-failure`**; run hijau berikutnya menutupnya. Laporan HTML/Cucumber/JUnit ada di artifact `e2e-reports` (14 hari).
+Setiap run mencatat versi app yang diuji (`/api/health` & `/health/live`) di job summary. Kegagalan run otomatis membuka (atau menambah komentar pada) satu issue berlabel **`e2e-failure`** beserta versinya; run hijau berikutnya menutupnya. Laporan HTML/Cucumber/JUnit ada di artifact `e2e-reports` (14 hari).
 
 **Settings → Secrets and variables → Actions:**
 
@@ -241,7 +261,7 @@ Kegagalan run otomatis membuka (atau menambah komentar pada) satu issue berlabel
 | `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | Secret   | Admin bootstrap staging                                                                                          |
 | `E2E_ADMIN_TOTP_SECRET`                  | Secret   | Hanya bila admin wajib 2FA                                                                                       |
 
-**Syarat staging:** email backend masuk ke Mailpit tersebut (`MAIL_TRANSPORT=smtp`, `SMTP_URL` ke Mailpit), batas `THROTTLE_*` dinaikkan seperti lokal, `TRUST_PROXY` berisi alamat BFF, dan admin bootstrap ada (`npm run db:seed`). Suite berjalan satu per satu per lingkungan (`concurrency: e2e`) karena memakai database & mailbox yang sama.
+**Syarat staging:** email backend masuk ke Mailpit tersebut (`MAIL_TRANSPORT=smtp`, `SMTP_URL` ke Mailpit, `SMTP_STARTTLS=opportunistic` bila Mailpit tanpa TLS), batas `THROTTLE_*` dinaikkan seperti lokal, `TRUST_PROXY` berisi alamat BFF, dan admin bootstrap ada (`npm run db:seed`). Suite berjalan satu per satu per lingkungan (`concurrency: e2e`) karena memakai database & mailbox yang sama.
 
 ### Memicu E2E setelah deploy
 
@@ -270,6 +290,7 @@ Tambahkan di akhir pipeline deploy staging (repo next atau nest), dengan secret 
 | Banyak test gagal acak, log Nest berisi `429` / `RATE_LIMITED`       | Batas `THROTTLE_*` backend belum dinaikkan untuk E2E                                                                    |
 | Halaman tampil tapi menu/tombol admin hilang                         | `/auth/me` gagal (sering 429) — lihat baris di atas                                                                     |
 | `No /reset-password link in "..."` / email tidak datang              | Backend tidak mengirim ke Mailpit (`MAIL_TRANSPORT`, `SMTP_URL`) atau `MAILPIT_URL` salah                               |
+| Email tidak datang, log Nest: `doesn't offer STARTTLS` / dead letter | Mailpit tanpa TLS di host lain: set `SMTP_STARTTLS=opportunistic` di backend (sudah diset di `stack.yml`)               |
 | Teks input tergabung / hilang saat mengetik                          | Page object tidak menunggu hydration — pakai `gotoHydrated()`                                                           |
 | Skenario `@mfa-required` / `@registration` selalu di-skip            | Sesuai konfigurasi backend (`MFA_REQUIRED_ROLES`, `REGISTRATION_MODE`) — alasannya tertulis di laporan                  |
 

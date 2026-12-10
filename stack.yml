@@ -1,0 +1,124 @@
+# The whole app for E2E in one command: PostgreSQL, Mailpit, nest-boilerplate
+# (migrations, seeded admin, API) and next-boilerplate, wired like staging.
+#
+#   npm run stack:keys   # once: JWT + encryption keys → .stack.env (gitignored)
+#   npm run stack:up     # build from ../nest-boilerplate and ../next-boilerplate
+#   npm test
+#   npm run stack:down   # stop and delete the data
+#
+# Other locations: NEST_DIR / NEXT_DIR. Published images instead of building:
+#   NEST_IMAGE=ghcr.io/<owner>/<nest>:1.2.3 NEST_MIGRATE_IMAGE=ghcr.io/<owner>/<nest>-migrate:1.2.3 \
+#   NEXT_IMAGE=ghcr.io/<owner>/<next>:1.2.3 docker compose -f stack.yml --env-file .stack.env up -d --no-build --wait
+#
+# Uses the same host ports as local development (3000, 4000, 8025): stop
+# `npm run dev`, `npm run start:dev` and nest-boilerplate's docker compose first.
+# Local / CI test stack only — the limits below are deliberately relaxed.
+name: e2e-stack
+
+x-nest-env: &nest-env
+  NODE_ENV: production
+  PORT: '4000'
+  APP_URL: http://localhost:3000
+  DATABASE_URL: postgresql://app:app@postgres:5432/app
+  CORS_ORIGINS: http://localhost:3000
+  # Only the Next server on this network may forward the browser's IP
+  TRUST_PROXY: 172.29.0.0/16
+  JWT_ISSUER: http://localhost:4000
+  JWT_AUDIENCE: web
+  JWT_KID: ${JWT_KID:?run npm run stack:keys}
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?run npm run stack:keys}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?run npm run stack:keys}
+  MAIL_TRANSPORT: smtp
+  SMTP_URL: smtp://mailpit:1025
+  # Mailpit offers no TLS (STARTTLS is required towards non-localhost hosts)
+  SMTP_STARTTLS: opportunistic
+  # The suite signs in many times from one machine
+  THROTTLE_LIMIT: '10000'
+  THROTTLE_AUTH_LIMIT: '1000'
+  THROTTLE_EMAIL_LIMIT: '1000'
+  THROTTLE_REFRESH_LIMIT: '1000'
+  SEED_ADMIN_EMAIL: admin@example.com
+  SEED_ADMIN_PASSWORD: change-me-please
+  LOG_LEVEL: warn
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d app']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [stack]
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['8025:8025']
+    networks: [stack]
+
+  nest-migrate:
+    image: ${NEST_MIGRATE_IMAGE:-e2e-stack/nest-migrate:local}
+    build:
+      context: ${NEST_DIR:-../nest-boilerplate}
+      target: migrate
+    environment: *nest-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    networks: [stack]
+
+  nest-seed:
+    image: ${NEST_IMAGE:-e2e-stack/nest:local}
+    command: ['node', 'dist/scripts/seed.js']
+    environment: *nest-env
+    depends_on:
+      nest-migrate:
+        condition: service_completed_successfully
+    restart: 'no'
+    networks: [stack]
+
+  nest:
+    image: ${NEST_IMAGE:-e2e-stack/nest:local}
+    build:
+      context: ${NEST_DIR:-../nest-boilerplate}
+      target: runtime
+      args:
+        APP_VERSION: local
+    environment: *nest-env
+    ports: ['4000:4000']
+    depends_on:
+      nest-seed:
+        condition: service_completed_successfully
+    networks: [stack]
+
+  next:
+    image: ${NEXT_IMAGE:-e2e-stack/next:local}
+    build:
+      context: ${NEXT_DIR:-../next-boilerplate}
+      args:
+        APP_VERSION: local
+        NEXT_PUBLIC_APP_URL: http://localhost:3000
+        NEXT_PUBLIC_API_URL: http://localhost:3000/api
+    environment:
+      BACKEND_API_URL: http://nest:4000/v1
+      JWT_JWKS_URL: http://nest:4000/.well-known/jwks.json
+      JWT_ISSUER: http://localhost:4000
+      JWT_AUDIENCE: web
+      ALLOWED_ORIGINS: http://localhost:3000
+      TRUSTED_PROXY_COUNT: '1'
+    ports: ['3000:3000']
+    depends_on:
+      nest:
+        condition: service_healthy
+    networks: [stack]
+
+networks:
+  stack:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/16

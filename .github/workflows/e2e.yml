@@ -40,6 +40,9 @@ jobs:
     name: Playwright
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      web_version: ${{ steps.versions.outputs.web }}
+      api_version: ${{ steps.versions.outputs.api }}
     env:
       CI: 'true'
       # Inputs and payloads are passed through env, never interpolated into scripts.
@@ -64,6 +67,15 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # Which releases are being tested (GET /api/health and /health/live)
+      - name: Record versions
+        id: versions
+        run: |
+          version() { curl -fsS --max-time 10 "$1" 2>/dev/null | jq -r '.version // "unknown"' 2>/dev/null || echo unreachable; }
+          api_origin=$(node -e 'console.log(new URL(process.env.API_URL).origin)')
+          echo "web=$(version "${BASE_URL%/}/api/health")" >> "$GITHUB_OUTPUT"
+          echo "api=$(version "${api_origin}/health/live")" >> "$GITHUB_OUTPUT"
+
       - name: Run scenarios
         run: |
           args=()
@@ -73,11 +85,14 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          WEB_VERSION: ${{ steps.versions.outputs.web }}
+          API_VERSION: ${{ steps.versions.outputs.api }}
         run: |
           {
             echo "### E2E — ${GITHUB_EVENT_NAME}"
-            echo "- App: \`${BASE_URL}\`"
-            echo "- API: \`${API_URL}\`"
+            echo "- App: \`${BASE_URL}\` — version \`${WEB_VERSION}\`"
+            echo "- API: \`${API_URL}\` — version \`${API_VERSION}\`"
             echo "- Scenarios: \`${GREP:-all}\`"
             echo "- Reports: see the artifacts of this run (Playwright HTML, Cucumber HTML, JUnit)"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -107,6 +122,8 @@ jobs:
       RESULT: ${{ needs.e2e.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       TRIGGER: ${{ github.event_name == 'schedule' && 'nightly' || 'after deploy' }}
+      WEB_VERSION: ${{ needs.e2e.outputs.web_version }}
+      API_VERSION: ${{ needs.e2e.outputs.api_version }}
     steps:
       - name: Open, update or close the e2e-failure issue
         run: |
@@ -125,7 +142,8 @@ jobs:
           body="The ${TRIGGER} E2E run ended with **${RESULT}**.
 
           - Run and reports: ${RUN_URL}
-          - Commit: ${GITHUB_SHA}"
+          - Versions tested: web \`${WEB_VERSION:-?}\`, api \`${API_VERSION:-?}\`
+          - Suite commit: ${GITHUB_SHA}"
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$body"
           else
