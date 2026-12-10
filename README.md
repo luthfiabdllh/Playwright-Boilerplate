@@ -2,6 +2,8 @@
 
 Suite regresi end-to-end (BDD) untuk pasangan template **next-boilerplate** (UI + BFF) dan **nest-boilerplate** (API). Smoke test cepat tetap ada di `next-boilerplate/e2e/` (gate setiap PR); repo ini berisi alur bisnis lengkap dan dijalankan ke **lokal** atau **staging** (nightly, setelah deploy, atau manual).
 
+> Konfigurasi lintas repo, syarat staging, dan alur upgrade: `nest-boilerplate/docs/orkestrasi.md`.
+
 - **[Playwright](https://playwright.dev/) 1.65** — versi sama dengan next-boilerplate (satu set browser)
 - **[playwright-bdd](https://github.com/vitalets/playwright-bdd) 9** — skenario Gherkin (bahasa Inggris)
 - **[@faker-js/faker](https://fakerjs.dev/)** — data unik per skenario (`e2e+<uuid>@example.test`)
