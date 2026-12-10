@@ -1,7 +1,6 @@
 import { createBdd } from 'playwright-bdd';
 import { test } from '../../fixtures';
 import type { Role } from '../../support/api/backend';
-import { env } from '../../support/env';
 import { FakerHelper } from '../../support/faker.helper';
 import { scenarioUser } from '../common.steps';
 
@@ -26,10 +25,6 @@ Given('a {string} account created by an admin', async ({ users, scenario }, role
 Given('the user is signed in as the admin', async ({ adminPage, dashboardPage }) => {
   void adminPage;
   await dashboardPage.goto();
-});
-
-When('the user signs in with the admin credentials', async ({ loginPage }) => {
-  await loginPage.login(env.admin.email, env.admin.password);
 });
 
 When('the user signs in with their credentials', async ({ loginPage, scenario }) => {

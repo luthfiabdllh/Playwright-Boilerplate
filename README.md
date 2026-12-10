@@ -93,14 +93,15 @@ cp .env.example .env
 npm test
 ```
 
-| Variabel                                                  | Keterangan                                                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `BASE_URL`                                                | URL app Next (default `http://localhost:3000`)                                                    |
-| `API_URL`                                                 | API Nest termasuk versi (default `http://localhost:4000/v1`) — untuk menyiapkan data              |
-| `MAILPIT_URL` (+ `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`) | Mailpit yang menerima email backend (default `http://localhost:8025`)                             |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD`                          | Admin bootstrap hasil seed Nest. Hanya untuk menyiapkan data — test tidak boleh mengubah akun ini |
-| `ADMIN_TOTP_SECRET`                                       | Hanya bila admin wajib 2FA (`MFA_REQUIRED_ROLES=admin`)                                           |
-| `DEFAULT_TIMEOUT`                                         | Timeout assertion & aksi (ms, default 10000)                                                      |
+| Variabel                                                  | Keterangan                                                                                                                                                                                                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BASE_URL`                                                | URL app Next (default `http://localhost:3000`)                                                                                                                                                                        |
+| `API_URL`                                                 | API Nest termasuk versi (default `http://localhost:4000/v1`) — untuk menyiapkan data                                                                                                                                  |
+| `MAILPIT_URL` (+ `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`) | Mailpit yang menerima email backend (default `http://localhost:8025`)                                                                                                                                                 |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD`                          | Admin bootstrap hasil seed Nest. Hanya untuk menyiapkan data — test tidak boleh mengubah akun ini                                                                                                                     |
+| `ADMIN_TOTP_SECRET`                                       | Hanya bila admin wajib 2FA: global setup login sekali dengan kode + "remember device", lalu semua login admin memakai token itu (tidak ada bentrok kode antar worker)                                                 |
+| `E2E_ALLOWED_HOSTS`                                       | Host yang boleh disentuh suite (default `localhost,127.0.0.1,::1`; `*.domain` untuk subdomain). Suite **menolak berjalan** bila `BASE_URL`/`API_URL`/`MAILPIT_URL` di luar daftar — jangan pernah isi host production |
+| `DEFAULT_TIMEOUT`                                         | Timeout assertion & aksi (ms, default 10000)                                                                                                                                                                          |
 
 Kredensial divalidasi saat test berjalan; `bddgen`, lint, dan typecheck tidak butuh `.env`.
 
@@ -230,14 +231,15 @@ Kegagalan run otomatis membuka (atau menambah komentar pada) satu issue berlabel
 
 **Settings → Secrets and variables → Actions:**
 
-| Nama                                     | Jenis    | Isi                                          |
-| ---------------------------------------- | -------- | -------------------------------------------- |
-| `BASE_URL`                               | Variable | URL Next staging                             |
-| `API_URL`                                | Variable | URL API Nest staging, termasuk `/v1`         |
-| `MAILPIT_URL`                            | Variable | Mailpit staging (bisa diakses runner GitHub) |
-| `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`  | Secret   | Basic auth Mailpit (opsional, disarankan)    |
-| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | Secret   | Admin bootstrap staging                      |
-| `E2E_ADMIN_TOTP_SECRET`                  | Secret   | Hanya bila admin wajib 2FA                   |
+| Nama                                     | Jenis    | Isi                                                                                                              |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `BASE_URL`                               | Variable | URL Next staging                                                                                                 |
+| `API_URL`                                | Variable | URL API Nest staging, termasuk `/v1`                                                                             |
+| `MAILPIT_URL`                            | Variable | Mailpit staging (bisa diakses runner GitHub)                                                                     |
+| `E2E_ALLOWED_HOSTS`                      | Variable | Host staging yang diizinkan (wajib), mis. `staging.example.com,api.staging.example.com,mail.staging.example.com` |
+| `MAILPIT_USERNAME` / `MAILPIT_PASSWORD`  | Secret   | Basic auth Mailpit (opsional, disarankan)                                                                        |
+| `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` | Secret   | Admin bootstrap staging                                                                                          |
+| `E2E_ADMIN_TOTP_SECRET`                  | Secret   | Hanya bila admin wajib 2FA                                                                                       |
 
 **Syarat staging:** email backend masuk ke Mailpit tersebut (`MAIL_TRANSPORT=smtp`, `SMTP_URL` ke Mailpit), batas `THROTTLE_*` dinaikkan seperti lokal, `TRUST_PROXY` berisi alamat BFF, dan admin bootstrap ada (`npm run db:seed`). Suite berjalan satu per satu per lingkungan (`concurrency: e2e`) karena memakai database & mailbox yang sama.
 

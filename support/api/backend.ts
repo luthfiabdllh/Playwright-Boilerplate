@@ -69,13 +69,22 @@ export class BackendApi {
     if (first.status !== 'mfa_required') {
       throw new Error(`Expected ${email} to need a 2FA code, got: ${first.status}`);
     }
-    const verified = await this.call<SignInResult & { trustedDeviceToken?: string }>(
-      'POST',
-      '/auth/mfa/verify',
-      { mfaToken: first.mfaToken, code: await device.code(), rememberDevice: true },
-    );
-    if (!verified.trustedDeviceToken) throw new Error(`No trusted-device token for ${email}`);
-    return verified.trustedDeviceToken;
+    // The current code may already be spent (each one works once, e.g. by
+    // another run): retry once with the next period's code.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const verified = await this.call<SignInResult & { trustedDeviceToken?: string }>(
+          'POST',
+          '/auth/mfa/verify',
+          { mfaToken: first.mfaToken, code: await device.code(), rememberDevice: true },
+        );
+        if (!verified.trustedDeviceToken) throw new Error(`No trusted-device token for ${email}`);
+        return verified.trustedDeviceToken;
+      } catch (error) {
+        const spent = error instanceof BackendError && error.code === 'AUTH_MFA_CODE_INVALID';
+        if (!spent || attempt >= 2) throw error;
+      }
+    }
   }
 
   /** Forced 2FA setup during sign-in (`mfa_setup_required`), like the setup screen does. */
